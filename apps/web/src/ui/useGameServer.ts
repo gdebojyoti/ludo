@@ -7,7 +7,7 @@ import {
   type GameSnapshot,
 } from "@ludo/shared";
 import { track } from "./analytics";
-import { enteringGame, leavingGame, sawGame } from "./gameAnalytics";
+import { closingPage, enteringGame, leavingGame, returnedToPage, sawGame } from "./gameAnalytics";
 import { gameCodeInAddress, isGameCode, removeJoinLinkFromAddress } from "./joinLink";
 import { rejectionMessages, startMessages } from "./messages";
 import { followAccount } from "./settings";
@@ -108,10 +108,14 @@ export const useGameServer = (playerName: string) => {
     // A Player who navigates away from the game counts as gone until they come back; one who only switches tabs
     // does not. The browser may keep the page in its back/forward cache with the connection frozen but not closed,
     // so without this the other Players would see them as online until they returned.
-    const leavePage = () => socket.disconnect();
+    const leavePage = () => {
+      closingPage();
+      socket.disconnect();
+    };
     const returnToPage = (event: PageTransitionEvent) => {
       // Only a page restored from the back/forward cache comes back with its old, closed connection.
       if (!event.persisted) return;
+      returnedToPage();
       setStatus("connecting");
       socket.connect();
     };
