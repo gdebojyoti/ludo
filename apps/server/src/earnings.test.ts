@@ -105,6 +105,15 @@ const allEarningsSentTo = (tab: Connection) => {
   });
 };
 
+/** Reads the Games sent to the tab until a won one with no Seat's earnings still being worked out, and returns it. */
+const seatsWorkedOut = async (tab: Connection): Promise<GameSnapshot> => {
+  for (;;) {
+    const message = await tab.nextMessage();
+    if (message.event !== "game" || message.game.state !== "won") continue;
+    if (message.game.board?.seats.every((seat) => seat.earnings?.state !== "calculating")) return message.game;
+  }
+};
+
 /** Every state of the earnings in every Game sent to the tab, read or not, null for none. */
 const earningsStatesSentTo = (tab: Connection) => {
   return tab.received().flatMap((json) => {
@@ -128,6 +137,26 @@ describe("a Classic Game won between Accounts and a Guest", () => {
     expect(await earningsSentTo(joiner)).toEqual({ state: "paid", coins: 10, xp: 60, coinsHeldBack: 0, coinCapLeft: 40 });
     expect(earningsStatesSentTo(guest).every((state) => state === null)).toBe(true);
     expect(allEarningsSentTo(host)).toHaveLength(1);
+  });
+
+  it("shows everyone, the Guest too, each Account's Coins and XP on its Seat, but not what the cap did", async () => {
+    await scriptRolls(...everyTokenHome);
+    const luna = signedIn("Luna Lovegood").player;
+    const tabs = await gameInPlay("classic", [luna, server.createPlayer(), signedIn("Ginny Weasley").player]);
+
+    await hostBringsEveryTokenHome(tabs[0]);
+
+    // Luna's Seat 0, Ginny's Seat 1, the Guest's Seat 2, and the empty Seat 3.
+    const earnings = [
+      { state: "paid", coins: 30, xp: 120 },
+      { state: "paid", coins: 10, xp: 60 },
+      null,
+      null,
+    ];
+    for (const tab of tabs) {
+      const game = await seatsWorkedOut(tab);
+      expect(game.board?.seats.map((seat) => seat.earnings)).toEqual(earnings);
+    }
   });
 
   it("tells each Account, as the Game is won, that its earnings are being worked out", async () => {
@@ -389,6 +418,9 @@ describe("an Account's pay that fails", () => {
 
     expect(await earningsSentTo(joiner)).toEqual({ state: "paid", coins: 5, xp: 40, coinsHeldBack: 0, coinCapLeft: 45 });
     expect(await earningsSentTo(host)).toEqual({ state: "failed" });
+    // Ginny sees her own Coins and XP on her Seat, and that Luna's couldn't be worked out.
+    const [, seen] = JSON.parse(joiner.received().at(-1) ?? "[]") as [string, GameSnapshot];
+    expect(seen.board?.seats.map((seat) => seat.earnings?.state ?? null)).toEqual(["failed", null, "paid", null]);
     expect(tries.count).toBe(3);
     expect(logged).toHaveBeenCalledOnce();
     expect(logged).toHaveBeenCalledWith(

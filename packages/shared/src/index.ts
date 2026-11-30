@@ -9,6 +9,7 @@ export type {
   Move,
   RejectionReason,
   Roll,
+  SeatEarnings,
   ServerToClientEvents,
   SnapshotBoard,
   SnapshotPlayer,

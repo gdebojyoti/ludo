@@ -58,6 +58,15 @@ export type EarningsSnapshot =
   | ({ state: "paid" } & Earnings)
   | { state: "failed" };
 
+/**
+ * What an Account earned from a won Game, as every Player sees it on its Seat: its Coins and XP, but not what the Coin
+ * cap held back or has left, which only its own Player sees.
+ */
+export type SeatEarnings =
+  | { state: "calculating" }
+  | { state: "paid"; coins: number; xp: number }
+  | { state: "failed" };
+
 /** What an Account earned from a won Game, after the Coin cap. */
 export interface Earnings {
   coins: number;
@@ -151,6 +160,11 @@ export interface SnapshotSeat {
    * in, and before the Game is won.
    */
   standing: number | null;
+  /**
+   * What the Seat's Player's Account earned from the Game, once it's won. Null for a Guest, an AI Player, a Player who
+   * Left, an empty Seat, and before the Game is won.
+   */
+  earnings: SeatEarnings | null;
 }
 
 /**
