@@ -2,11 +2,16 @@
 import type { EconomyConfig } from "../economy.js";
 
 export const economyConfig: EconomyConfig = {
-  // Coins and XP for a Classic Game, by the number of Players, then by Standing, the winner's first.
   classic: {
-    2: [{ coins: 20, xp: 100 }, { coins: 5, xp: 40 }],
-    3: [{ coins: 30, xp: 120 }, { coins: 10, xp: 60 }, { coins: 0, xp: 30 }],
-    4: [{ coins: 40, xp: 150 }, { coins: 20, xp: 90 }, { coins: 5, xp: 50 }, { coins: 0, xp: 30 }],
+    // Coins and XP by the number of Players, then by Standing, the winner's first.
+    prizes: {
+      2: [{ coins: 20, xp: 100 }, { coins: 5, xp: 40 }],
+      3: [{ coins: 30, xp: 120 }, { coins: 10, xp: 60 }, { coins: 0, xp: 30 }],
+      4: [{ coins: 40, xp: 150 }, { coins: 20, xp: 90 }, { coins: 5, xp: 50 }, { coins: 0, xp: 30 }],
+    },
+    // Added for each opponent's Token Captured, and each Token Home at the end.
+    captureBonus: { coins: 0, xp: 1 },
+    tokenHomeBonus: { coins: 0, xp: 1 },
   },
   oneKillWin: {
     // Coins and XP for the winner, by the number of Players.

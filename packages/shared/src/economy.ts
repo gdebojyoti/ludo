@@ -16,8 +16,15 @@ export type PlayerCount = 2 | 3 | 4;
  * them, and the web app, which shows them, never disagree.
  */
 export interface EconomyConfig {
-  /** What a Classic Game pays, for each number of Players, by Standing: the winner's first. */
-  classic: Record<PlayerCount, Prize[]>;
+  classic: {
+    /** What a Classic Game pays, for each number of Players, by Standing: the winner's first. */
+    prizes: Record<PlayerCount, Prize[]>;
+    /** What each opponent's Token a Player Captured adds to their pay. */
+    captureBonus: Prize;
+    /** What each of a Player's Tokens Home at the end adds to their pay. */
+    tokenHomeBonus: Prize;
+  };
+  /** One Kill Win has no bonuses for Captures or Tokens Home. */
   oneKillWin: {
     /** What a One Kill Win Game pays its winner, for each number of Players. */
     winner: Record<PlayerCount, Prize>;
@@ -51,14 +58,19 @@ export interface PayoutFor {
   turnsPlayed: number;
   /** Whether the Game was won by every other Player Leaving. */
   endedByForfeit: boolean;
+  /** How many opponents' Tokens they Captured. */
+  captures: number;
+  /** How many of their Tokens were Home at the end. */
+  tokensHome: number;
 }
 
 const nothing: Prize = { coins: 0, xp: 0 };
 
 /**
  * The Coins and XP a Player earns from a won Game, before the Coin cap: by their Standing, the winner the most, and in
- * One Kill Win, Coins only for the winner. A Player who Left earns nothing, and so does everyone in a Game ended by
- * forfeit too soon. A Game where every opponent is an AI Player pays no Coins, and a fraction of the XP.
+ * One Kill Win, Coins only for the winner. In Classic, each Capture and each Token Home adds a bonus. A Player who Left
+ * earns nothing, and so does everyone in a Game ended by forfeit too soon. A Game where every opponent is an AI Player
+ * pays no Coins, and a fraction of the XP.
  */
 export const payout = (player: PayoutFor, economy: EconomyConfig): Prize => {
   if (player.left) return nothing;
@@ -68,13 +80,18 @@ export const payout = (player: PayoutFor, economy: EconomyConfig): Prize => {
   return { coins: 0, xp: Math.floor(prize.xp * economy.aiXpFraction) };
 };
 
-/** What the Player's Standing pays in their Game mode, against humans. */
-const prizeFor = ({ mode, players, standing }: PayoutFor, economy: EconomyConfig): Prize => {
+/** What the Player's Standing pays in their Game mode, with its bonuses, against humans. */
+const prizeFor = ({ mode, players, standing, captures, tokensHome }: PayoutFor, economy: EconomyConfig): Prize => {
   if (mode === "oneKillWin") {
     if (standing !== 1) return { coins: 0, xp: economy.oneKillWin.baseXp };
     return economy.oneKillWin.winner[players as PlayerCount] ?? nothing;
   }
-  return economy.classic[players as PlayerCount]?.[standing - 1] ?? nothing;
+  const { prizes, captureBonus, tokenHomeBonus } = economy.classic;
+  const prize = prizes[players as PlayerCount]?.[standing - 1] ?? nothing;
+  return {
+    coins: prize.coins + captures * captureBonus.coins + tokensHome * tokenHomeBonus.coins,
+    xp: prize.xp + captures * captureBonus.xp + tokensHome * tokenHomeBonus.xp,
+  };
 };
 
 /** When the day the Coin cap counts started, as of `now`: the latest reset at or before it. */

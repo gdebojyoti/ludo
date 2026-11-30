@@ -7,9 +7,14 @@ import { startServer, type Connection, type Player, type TestServer } from "./te
 // Values of the tests' own, so tuning the real economy never breaks a test.
 const economy: EconomyConfig = {
   classic: {
-    2: [{ coins: 20, xp: 100 }, { coins: 5, xp: 40 }],
-    3: [{ coins: 30, xp: 120 }, { coins: 10, xp: 60 }, { coins: 0, xp: 30 }],
-    4: [{ coins: 40, xp: 150 }, { coins: 20, xp: 90 }, { coins: 5, xp: 50 }, { coins: 0, xp: 30 }],
+    prizes: {
+      2: [{ coins: 20, xp: 100 }, { coins: 5, xp: 40 }],
+      3: [{ coins: 30, xp: 120 }, { coins: 10, xp: 60 }, { coins: 0, xp: 30 }],
+      4: [{ coins: 40, xp: 150 }, { coins: 20, xp: 90 }, { coins: 5, xp: 50 }, { coins: 0, xp: 30 }],
+    },
+    // None, unless a test is about them, so the rest are paid by Standing alone.
+    captureBonus: { coins: 0, xp: 0 },
+    tokenHomeBonus: { coins: 0, xp: 0 },
   },
   oneKillWin: {
     winner: { 2: { coins: 15, xp: 60 }, 3: { coins: 20, xp: 70 }, 4: { coins: 25, xp: 80 } },
@@ -112,6 +117,24 @@ describe("a Classic Game won between Accounts and a Guest", () => {
     expect(await earningsSentTo(joiner)).toEqual({ coins: 10, xp: 60, coinsHeldBack: 0, coinCapLeft: 40 });
     expect(allEarningsSentTo(guest).every((earnings) => earnings === null)).toBe(true);
     expect(allEarningsSentTo(host).filter(Boolean)).toHaveLength(1);
+  });
+});
+
+describe("the Token Home bonus, in Classic", () => {
+  it("adds the config's bonus for each of the Player's Tokens Home at the end", async () => {
+    await server.close();
+    server = await startServer({
+      economy: { ...economy, classic: { ...economy.classic, tokenHomeBonus: { coins: 1, xp: 2 } } },
+      now: () => new Date(time),
+      // The Game code, then the first Player, then each Roll.
+      randomInt: scripted(42, 0, ...everyTokenHome.map((roll) => roll - 1)),
+    });
+    const [host] = await gameInPlay("classic", [signedIn("Luna Lovegood").player, server.createPlayer()]);
+
+    await hostBringsEveryTokenHome(host);
+
+    // The winner's prize, 20 Coins and 100 XP, and 4 Coins and 8 XP for their 4 Tokens Home.
+    expect(await earningsSentTo(host)).toEqual({ coins: 24, xp: 108, coinsHeldBack: 0, coinCapLeft: 26 });
   });
 });
 

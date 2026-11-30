@@ -5,9 +5,13 @@ import { dayStartedAt, payout, type EconomyConfig, type PayoutFor } from "./econ
 // Values of the tests' own, so tuning the real economy never breaks a test.
 const economy: EconomyConfig = {
   classic: {
-    2: [{ coins: 20, xp: 100 }, { coins: 5, xp: 40 }],
-    3: [{ coins: 30, xp: 120 }, { coins: 10, xp: 60 }, { coins: 0, xp: 30 }],
-    4: [{ coins: 40, xp: 150 }, { coins: 20, xp: 90 }, { coins: 5, xp: 50 }, { coins: 0, xp: 30 }],
+    prizes: {
+      2: [{ coins: 20, xp: 100 }, { coins: 5, xp: 40 }],
+      3: [{ coins: 30, xp: 120 }, { coins: 10, xp: 60 }, { coins: 0, xp: 30 }],
+      4: [{ coins: 40, xp: 150 }, { coins: 20, xp: 90 }, { coins: 5, xp: 50 }, { coins: 0, xp: 30 }],
+    },
+    captureBonus: { coins: 2, xp: 3 },
+    tokenHomeBonus: { coins: 1, xp: 2 },
   },
   oneKillWin: {
     winner: { 2: { coins: 15, xp: 60 }, 3: { coins: 20, xp: 70 }, 4: { coins: 25, xp: 80 } },
@@ -30,6 +34,8 @@ const finished = (standing: number, changes: Partial<PayoutFor> = {}): PayoutFor
     againstHumans: true,
     turnsPlayed: 30,
     endedByForfeit: false,
+    captures: 0,
+    tokensHome: 0,
     ...changes,
   };
 };
@@ -90,6 +96,28 @@ describe("a payout of nothing", () => {
     const quickWin = finished(1, { mode: "oneKillWin", players: 2, turnsPlayed: 3 });
 
     expect(payout(quickWin, economy)).toEqual({ coins: 15, xp: 60 });
+  });
+});
+
+describe("the bonuses for Captures and Tokens Home, in Classic", () => {
+  it("add the config's bonus for each Capture and each Token Home to what the Standing pays", () => {
+    // 2nd of 4 pays 20 Coins and 90 XP, 2 Captures 4 and 6 more, and 3 Tokens Home 3 and 6 more.
+    expect(payout(finished(2, { captures: 2, tokensHome: 3 }), economy)).toEqual({ coins: 27, xp: 102 });
+  });
+
+  it("are only for Classic: a One Kill Win winner's Capture adds nothing", () => {
+    expect(payout(finished(1, { mode: "oneKillWin", players: 2, captures: 1 }), economy)).toEqual({ coins: 15, xp: 60 });
+  });
+
+  it("aren't paid to a Player who Left", () => {
+    expect(payout(finished(4, { left: true, captures: 3, tokensHome: 2 }), economy)).toEqual({ coins: 0, xp: 0 });
+  });
+
+  it("pay no Coins, and the same fraction of their XP, when every opponent is an AI Player", () => {
+    // 1st of 4 pays 150 XP, and 4 Tokens Home 8 more: half of 158.
+    const againstAi = finished(1, { againstHumans: false, tokensHome: 4 });
+
+    expect(payout(againstAi, economy)).toEqual({ coins: 0, xp: 79 });
   });
 });
 

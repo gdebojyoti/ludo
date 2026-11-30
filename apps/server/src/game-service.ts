@@ -123,6 +123,8 @@ export const createGameService = (
         againstHumans,
         turnsPlayed: result.turnsPlayed,
         endedByForfeit,
+        captures: player.captures,
+        tokensHome: player.tokensHome,
       }, economy);
       const { gameId } = result;
       try {
