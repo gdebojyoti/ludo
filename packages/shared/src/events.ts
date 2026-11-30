@@ -41,6 +41,40 @@ export interface GameSnapshot {
   players: SnapshotPlayer[];
   /** The Board, once the Game has started; null in the Lobby. */
   board: SnapshotBoard | null;
+  /**
+   * What the viewer's Account earned from the Game, once it's won. Null for a Guest or an AI Player, and before the Game
+   * is won. Never anyone else's.
+   */
+  earnings: EarningsSnapshot | null;
+}
+
+/**
+ * What an Account earned from a won Game, as its Player sees it. The snapshot that ends the Game says it's being worked
+ * out, and a later one what it was, or that it couldn't be worked out, such as while the database is down. A Player who
+ * has gone on to another Game by then isn't sent the later one.
+ */
+export type EarningsSnapshot =
+  | { state: "calculating" }
+  | ({ state: "paid" } & Earnings)
+  | { state: "failed" };
+
+/**
+ * What an Account earned from a won Game, as every Player sees it on its Seat: its Coins and XP, but not what the Coin
+ * cap held back or has left, which only its own Player sees.
+ */
+export type SeatEarnings =
+  | { state: "calculating" }
+  | { state: "paid"; coins: number; xp: number }
+  | { state: "failed" };
+
+/** What an Account earned from a won Game, after the Coin cap. */
+export interface Earnings {
+  coins: number;
+  xp: number;
+  /** The Coins the Game would have paid that the Coin cap held back. */
+  coinsHeldBack: number;
+  /** How many more Coins the Account can earn from Games today, before the Coin cap resets. */
+  coinCapLeft: number;
 }
 
 /** The Board as one Player sees it. */
@@ -126,6 +160,11 @@ export interface SnapshotSeat {
    * in, and before the Game is won.
    */
   standing: number | null;
+  /**
+   * What the Seat's Player's Account earned from the Game, once it's won. Null for a Guest, an AI Player, a Player who
+   * Left, an empty Seat, and before the Game is won.
+   */
+  earnings: SeatEarnings | null;
 }
 
 /**
@@ -133,6 +172,7 @@ export interface SnapshotSeat {
  * `serverError`, which any command but `ping` can give.
  */
 export type RejectionReason =
+  | "accountAlreadyInGame"
   | "alreadyInActiveGame"
   | "alreadyRolled"
   | "gameCodeNotFound"
@@ -176,8 +216,9 @@ export interface ClientToServerEvents {
   ) => void;
   /**
    * Joins the Game in the Lobby with this Game code, shown by this Player name. Refused for the same Player names as
-   * `createGame`, if the Player is already in an active Game, or if no Game in the Lobby has the code. The join that
-   * fills the Lobby starts the Game, so a full Game is no longer in it.
+   * `createGame`, if the Player is already in an active Game, if no Game in the Lobby has the code, or if the browser's
+   * Account is already in it, from another browser. The join that fills the Lobby starts the Game, so a full Game is no
+   * longer in it.
    */
   joinGame: (
     gameCode: string,

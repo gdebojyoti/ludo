@@ -43,16 +43,21 @@ export const handleGameSockets = (
   // snapshot is made, so it's never stale.
   const isAway = (playerId: string) => tabCount(playerId) === 0 && !isAiConnected(playerId);
 
-  /** Sends the Game to every tab its Players have open, each as they see it. */
-  const sendToPlayers = (game: Game) => {
+  /**
+   * Sends the Game to every tab its Players have open, each as they see it, or only those of the Players with these
+   * player IDs, if they're given.
+   */
+  const sendToPlayers = (game: Game, recipients?: string[]) => {
     game.players.forEach(({ playerId }) => {
+      if (recipients && !recipients.includes(playerId)) return;
       io.to(playerRoom(playerId)).emit("game", toSnapshot(game, playerId, isAway));
     });
   };
 
-  // Every change to a Game reaches every tab its Players have open, and every tab of a Player who just Left it.
-  notifier.subscribe((game, leaverId) => {
-    sendToPlayers(game);
+  // Every change to a Game reaches every tab its Players have open, or those it's for, and every tab of a Player who
+  // just Left it.
+  notifier.subscribe((game, leaverId, recipients) => {
+    sendToPlayers(game, recipients);
     if (leaverId) io.to(playerRoom(leaverId)).emit("noActiveGame");
   });
 

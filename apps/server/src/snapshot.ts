@@ -2,6 +2,8 @@
 import {
   legalMoves,
   standings,
+  type EarningsSnapshot,
+  type SeatEarnings,
   type GameSnapshot,
   type SnapshotBoard,
   type SnapshotPlayer,
@@ -25,7 +27,17 @@ export const toSnapshot = (game: Game, playerId: string, isAway: IsAway): GameSn
     isHost: game.hostId === playerId,
     players: game.players.map((player) => toSnapshotPlayer(game, player, isAway)),
     board: game.board && toSnapshotBoard(game, game.board, playerId, isAway),
+    earnings: toSnapshotEarnings(game, game.players.find((player) => player.playerId === playerId)),
   };
+};
+
+/**
+ * What the Player's Account earned from the Game, being worked out from the moment it's won until the server has paid
+ * it. None for a Guest or an AI Player, or before the Game is won.
+ */
+const toSnapshotEarnings = (game: Game, player: GamePlayer | undefined): EarningsSnapshot | null => {
+  if (game.state !== "won" || !player || player.accountId === null) return null;
+  return player.earnings ?? { state: "calculating" };
 };
 
 /** One of the Game's Players, as every Player sees them. */
@@ -38,16 +50,27 @@ export const toSnapshotPlayer = (game: Game, player: GamePlayer, isAway: IsAway)
   };
 };
 
+/**
+ * What the Account of the Seat's Player earned from the Game, as every Player sees it: its Coins and XP, but not what
+ * the Coin cap did. None for a Guest, an AI Player, a Player who Left, or an empty Seat.
+ */
+const toSeatEarnings = (game: Game, player: GamePlayer | undefined): SeatEarnings | null => {
+  const earnings = toSnapshotEarnings(game, player);
+  if (earnings?.state !== "paid") return earnings;
+  return { state: "paid", coins: earnings.coins, xp: earnings.xp };
+};
+
 /** One of the Seats at the Game's Board, with its Standing, as every Player sees it. */
 const toSnapshotSeat = (game: Game, seat: GameSeat, standing: number | null, isAway: IsAway): SnapshotSeat => {
-  const playerName = (id: string) => game.players.find((player) => player.playerId === id)?.playerName ?? null;
+  const player = game.players.find((other) => seat.playerId !== null && other.playerId === seat.playerId);
   return {
-    playerName: seat.playerId === null ? seat.leaverName : playerName(seat.playerId),
+    playerName: player?.playerName ?? seat.leaverName,
     left: seat.leaverName !== null,
     away: seat.playerId !== null && isAway(seat.playerId),
     signedIn: seat.accountId !== null,
     tokens: seat.tokens,
     standing,
+    earnings: toSeatEarnings(game, player),
   };
 };
 

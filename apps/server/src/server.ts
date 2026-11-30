@@ -1,5 +1,6 @@
 import { createServer, type Server as HttpServer } from "node:http";
 
+import { economyConfig, type EconomyConfig } from "@ludo/shared";
 import express from "express";
 import { Server } from "socket.io";
 
@@ -37,9 +38,14 @@ export interface GameServerOptions {
    * as the server runs, unless it's given.
    */
   accounts?: AccountStore;
+  /** Every amount, cap and reset time Coins and XP are paid by: Ludo's own unless it's given, as tests do. */
+  economy?: EconomyConfig;
   /** Makes every random choice, such as Game codes. Tests replace it to make them predictable. */
   randomInt?: RandomInt;
-  /** Says when each Game is created and saved. Tests replace it to make the times predictable. */
+  /**
+   * Says when each Game is created and saved, and when Coins and XP are paid. Tests replace it to make the times
+   * predictable.
+   */
   now?: Clock;
   /** How long, in milliseconds, an AI Player's `wait_for_turn` waits before saying to call it again. */
   waitForTurnTimeout?: number;
@@ -73,10 +79,12 @@ export const createGameServer = (config: Config, options: GameServerOptions = {}
     pingTimeout: 5000,
   });
   const accounts = options.accounts ?? createMemoryAccountStore();
+  const economy = options.economy ?? economyConfig;
+  const now = options.now ?? (() => new Date());
   identifyPlayers(io, {
     sessionCookieName: config.sessionCookieName,
     checkSession: options.checkSession,
-    markSeen: accounts.markSeen,
+    markSeen: (accountId) => accounts.markSeen(accountId, economy.signUpBonus, now()),
   });
   io.on("connection", (socket) => {
     // Every command expects a reply. One sent without a callback for it would crash the server when answered,
@@ -89,9 +97,11 @@ export const createGameServer = (config: Config, options: GameServerOptions = {}
   const gameService = createGameService(
     createMemoryGameStore(),
     options.gameResults ?? createMemoryGameResultStore(),
+    accounts,
     notifier,
     options.randomInt,
-    options.now,
+    now,
+    economy,
   );
   // Long enough for a Game that stalls until the Player tells the AI to carry on (ADR-0008).
   const aiPlayers = createAiPlayers(gameService, notifier, options.aiPlayerIdleTimeout ?? 15 * 60_000);

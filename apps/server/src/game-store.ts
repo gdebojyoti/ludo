@@ -1,6 +1,9 @@
 // Where Games are kept. The game service only knows this interface, so the in-memory store (ADR-0004) can be swapped
 // for a Postgres one without touching game logic.
-import type { GameMode, GameState, Move, Roll, Seat, TokenPosition } from "@ludo/shared";
+import type { EarningsSnapshot, GameMode, GameState, Move, Roll, Seat, TokenPosition } from "@ludo/shared";
+
+/** What an Account earned from a won Game, once it has been worked out, or that it couldn't be. */
+export type WorkedOutEarnings = Exclude<EarningsSnapshot, { state: "calculating" }>;
 
 export interface Game {
   id: string;
@@ -56,6 +59,11 @@ export interface GamePlayer {
    * Guest or an AI Player. Never sent to any Player.
    */
   accountId: string | null;
+  /**
+   * What their Account earned from the Game once it was won, or that it couldn't be worked out; null until then, and
+   * always for a Guest or an AI Player.
+   */
+  earnings: WorkedOutEarnings | null;
 }
 
 export interface GameSeat {

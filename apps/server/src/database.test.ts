@@ -31,6 +31,7 @@ describe("migrating", () => {
       "account_settings",
       "game_result_players",
       "game_results",
+      "ledger",
       "pgmigrations",
       "seen_accounts",
     ]);

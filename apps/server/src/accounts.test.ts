@@ -76,6 +76,21 @@ describe("a browser signed in through accounts", () => {
     });
   });
 
+  it("can't join a Game its Account is already in, from another browser", async () => {
+    const { player: luna, accountId } = signedIn("Luna Lovegood");
+    const { host, gameCode } = await server.hostInLobby({ player: luna });
+    const otherBrowser = server.createPlayer();
+    otherBrowser.signIn({ accountId, name: "Luna Lovegood" });
+    const tab = await server.playerWithNoGame(otherBrowser);
+    const sentToHost = host.received().length;
+
+    const reply = await tab.joinGame(gameCode, "Luna Lovegood");
+
+    expect(reply).toEqual({ ok: false, reason: "accountAlreadyInGame" });
+    await host.ping();
+    expect(host.received()).toHaveLength(sentToHost);
+  });
+
   it("is known by its Account the first time it comes to Ludo, signed in on another TableHop game", async () => {
     // A new browser, with no player ID yet, carrying a Session from another game.
     const player = server.createPlayer();
@@ -188,6 +203,28 @@ describe("a Guest in a Game who signs in", () => {
 
     const [result] = await server.gameResults();
     expect(result?.players.map((player) => [player.seat, player.accountId])).toEqual([[0, null], [2, accountId]]);
+  });
+
+  it("stays a Guest in it when their Account is already in it, in another Seat", async () => {
+    const { player: luna, accountId } = signedIn("Luna Lovegood");
+    const { host, gameCode } = await server.hostInLobby({ player: luna });
+    const guest = server.createPlayer();
+    await (await server.playerInLobby(gameCode, { playerName: "Neville Longbottom", player: guest })).close();
+    await host.startGame();
+
+    guest.signIn({ accountId, name: "Luna Lovegood" });
+    const tab = await guest.connect();
+
+    const seats = [
+      { playerName: "Luna Lovegood", signedIn: true },
+      {},
+      { playerName: "Neville Longbottom", signedIn: false },
+      {},
+    ];
+    expect(await tab.nextMessage()).toMatchObject({ event: "game", game: { board: { seats } } });
+    await host.leaveGame();
+    const [result] = await server.gameResults();
+    expect(result?.players.map((player) => [player.seat, player.accountId])).toEqual([[0, accountId], [2, null]]);
   });
 
   it("stays as they were while their browser has no Session, until #66 decides what a Sign out does", async () => {

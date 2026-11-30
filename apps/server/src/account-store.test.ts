@@ -24,6 +24,14 @@ const postgresStore = async (): Promise<StoreUnderTest> => {
   return { store: createPostgresAccountStore(pool), close: () => pool.end() };
 };
 
+const signUpBonus = { coins: 100, xp: 50 };
+
+// One day the Coin cap counts, from 00:00 IST on 30 November, and times in it and before it.
+const dayStart = "2026-11-29T18:30:00.000Z";
+const yesterday = "2026-11-29T18:00:00.000Z";
+const morning = "2026-11-30T03:00:00.000Z";
+const noon = "2026-11-30T06:30:00.000Z";
+
 describe.each([
   ["in memory", memoryStore],
   ["in Postgres", postgresStore],
@@ -50,27 +58,143 @@ describe.each([
   });
 
   describe("Accounts seen", () => {
+    const markSeen = (accountId: string) => store().markSeen(accountId, signUpBonus, new Date(morning));
+
     it("tells an Account seen for the first time from one seen before", async () => {
       const accountId = randomUUID();
 
-      expect(await store().markSeen(accountId)).toBe(true);
-      expect(await store().markSeen(accountId)).toBe(false);
-      expect(await store().markSeen(accountId)).toBe(false);
+      expect(await markSeen(accountId)).toBe(true);
+      expect(await markSeen(accountId)).toBe(false);
+      expect(await markSeen(accountId)).toBe(false);
     });
 
     it("sees each Account apart from the others", async () => {
       const [one, other] = [randomUUID(), randomUUID()];
-      await store().markSeen(one);
+      await markSeen(one);
 
-      expect(await store().markSeen(other)).toBe(true);
+      expect(await markSeen(other)).toBe(true);
     });
 
     it("counts only one of two first sightings at the same moment as the first", async () => {
       const accountId = randomUUID();
 
-      const firsts = await Promise.all([store().markSeen(accountId), store().markSeen(accountId)]);
+      const firsts = await Promise.all([markSeen(accountId), markSeen(accountId)]);
 
       expect(firsts.toSorted()).toEqual([false, true]);
+    });
+
+    it("gives the Sign-up bonus the first time, once, in the ledger", async () => {
+      const accountId = randomUUID();
+
+      await Promise.all([markSeen(accountId), markSeen(accountId)]);
+      await markSeen(accountId);
+
+      expect(await store().findLedger(accountId)).toEqual([
+        { coins: 100, xp: 50, source: "signUpBonus", gameId: null, againstHumans: null, at: morning },
+      ]);
+      expect(await store().findBalance(accountId)).toEqual({ coins: 100, xp: 50 });
+    });
+  });
+
+  describe("the ledger", () => {
+    const cap = { coins: 50, since: new Date(dayStart) };
+
+    /** Pays the Account for a new Game against humans, at `at`, unless it's given. */
+    const pay = (accountId: string, coins: number, xp: number, { at = morning, againstHumans = true } = {}) => {
+      return store().payForGame({ accountId, gameId: randomUUID(), againstHumans, coins, xp, at: new Date(at) }, cap);
+    };
+
+    it("has nothing for an Account it has never paid", async () => {
+      const accountId = randomUUID();
+
+      expect(await store().findLedger(accountId)).toEqual([]);
+      expect(await store().findBalance(accountId)).toEqual({ coins: 0, xp: 0 });
+    });
+
+    it("records a Game's pay with the Game and whether it was against humans, the oldest entry first", async () => {
+      const accountId = randomUUID();
+      const [one, other] = [randomUUID(), randomUUID()];
+
+      const game = { accountId, againstHumans: true, coins: 20, xp: 100, at: new Date(morning) };
+      await store().payForGame({ ...game, gameId: one }, cap);
+      await store().payForGame({ ...game, gameId: other, againstHumans: false, coins: 0, xp: 30, at: new Date(noon) }, cap);
+
+      expect(await store().findLedger(accountId)).toEqual([
+        { coins: 20, xp: 100, source: "game", gameId: one, againstHumans: true, at: morning },
+        { coins: 0, xp: 30, source: "game", gameId: other, againstHumans: false, at: noon },
+      ]);
+      expect(await store().findBalance(accountId)).toEqual({ coins: 20, xp: 130 });
+    });
+
+    it("says what was earned, and how much of the Coin cap is left", async () => {
+      expect(await pay(randomUUID(), 20, 100)).toEqual({ coins: 20, xp: 100, coinsHeldBack: 0, coinCapLeft: 30 });
+    });
+
+    it("holds back the Coins past the cap, but none of the XP", async () => {
+      const accountId = randomUUID();
+      await pay(accountId, 40, 100);
+
+      expect(await pay(accountId, 20, 100)).toEqual({ coins: 10, xp: 100, coinsHeldBack: 10, coinCapLeft: 0 });
+      expect(await pay(accountId, 20, 100)).toEqual({ coins: 0, xp: 100, coinsHeldBack: 20, coinCapLeft: 0 });
+      expect(await store().findBalance(accountId)).toEqual({ coins: 50, xp: 300 });
+    });
+
+    it("counts only Coins earned since the day started towards the cap", async () => {
+      const accountId = randomUUID();
+      await pay(accountId, 40, 100, { at: yesterday });
+
+      expect(await pay(accountId, 40, 100)).toEqual({ coins: 40, xp: 100, coinsHeldBack: 0, coinCapLeft: 10 });
+    });
+
+    it("doesn't count the Sign-up bonus towards the cap", async () => {
+      const accountId = randomUUID();
+      await store().markSeen(accountId, signUpBonus, new Date(morning));
+
+      expect(await pay(accountId, 40, 100)).toEqual({ coins: 40, xp: 100, coinsHeldBack: 0, coinCapLeft: 10 });
+    });
+
+    it("records nothing for a Game that paid nothing, but still says what's left of the cap", async () => {
+      const accountId = randomUUID();
+      await pay(accountId, 20, 100);
+
+      expect(await pay(accountId, 0, 0)).toEqual({ coins: 0, xp: 0, coinsHeldBack: 0, coinCapLeft: 30 });
+      expect(await store().findLedger(accountId)).toHaveLength(1);
+    });
+
+    it("pays two Games at the same moment within the cap together", async () => {
+      const accountId = randomUUID();
+
+      const earned = await Promise.all([pay(accountId, 40, 100), pay(accountId, 40, 100)]);
+
+      expect(earned.map(({ coins }) => coins).toSorted()).toEqual([10, 40]);
+      expect(await store().findBalance(accountId)).toEqual({ coins: 50, xp: 200 });
+    });
+
+    it("pays an Account for a Game once, and paying it again says what the first pay recorded", async () => {
+      const accountId = randomUUID();
+      const game = { accountId, gameId: randomUUID(), againstHumans: true, coins: 20, xp: 100, at: new Date(morning) };
+      const first = await store().payForGame(game, cap);
+
+      expect(await store().payForGame(game, cap)).toEqual(first);
+      expect(await store().findBalance(accountId)).toEqual({ coins: 20, xp: 100 });
+    });
+
+    it("says what the cap held back when paying again for a Game it capped", async () => {
+      const accountId = randomUUID();
+      await pay(accountId, 40, 100);
+      const game = { accountId, gameId: randomUUID(), againstHumans: true, coins: 20, xp: 100, at: new Date(morning) };
+      await store().payForGame(game, cap);
+
+      expect(await store().payForGame(game, cap)).toEqual({ coins: 10, xp: 100, coinsHeldBack: 10, coinCapLeft: 0 });
+      expect(await store().findBalance(accountId)).toEqual({ coins: 50, xp: 200 });
+    });
+
+    it("keeps each Account's ledger apart from the others'", async () => {
+      const [one, other] = [randomUUID(), randomUUID()];
+      await pay(one, 40, 100);
+
+      expect(await pay(other, 40, 100)).toMatchObject({ coins: 40, coinCapLeft: 10 });
+      expect(await store().findBalance(other)).toEqual({ coins: 40, xp: 100 });
     });
   });
 

@@ -18,7 +18,7 @@ import type {
   Settings,
 } from "@ludo/shared";
 
-import { createMemoryAccountStore } from "./account-store.js";
+import { createMemoryAccountStore, type LedgerEntry } from "./account-store.js";
 import type { DebugGames } from "./debug-games.js";
 import { createMemoryGameResultStore, type GameResult } from "./game-results.js";
 import { playerIdCookieName } from "./identity.js";
@@ -149,6 +149,8 @@ export interface TestServer {
   gameResults: () => Promise<GameResult[]>;
   /** The IDs of the Accounts the server has seen, in the order it first saw them. */
   seenAccounts: () => string[];
+  /** The ledger of the Account with this ID, the oldest entry first. */
+  ledger: (accountId: string) => Promise<LedgerEntry[]>;
   close: () => Promise<void>;
   /**
    * Closes the server and starts a new one, with its random choices scripted to be these numbers in turn, then 0, and
@@ -358,6 +360,8 @@ export const startServer = async (
 
   const seenAccounts = () => accountStore.seenAccounts();
 
+  const ledger = (accountId: string) => accountStore.findLedger(accountId);
+
   const debugGames = async () => {
     const response = await fetch(`${url}/debug/games`);
     if (!response.ok) throw new Error(`/debug/games answered ${response.status}`);
@@ -386,6 +390,7 @@ export const startServer = async (
     connectedPlayerIds,
     gameResults,
     seenAccounts,
+    ledger,
     debugGames,
     close,
     restartWithRandomNumbers,

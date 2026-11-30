@@ -1,0 +1,38 @@
+// The economy Ludo runs with (ADR-0012). What each value means is in `EconomyConfig`, in `../economy.ts`, and the rules
+// these values must keep are checked in `economy.test.ts`, beside this file.
+import type { EconomyConfig } from "../economy.js";
+
+export const economyConfig: EconomyConfig = {
+  // For each Game mode, Coins and XP by the number of Players, then by Standing, the winner's first. A Standing past
+  // the end of a list is paid as the last one listed. Then what each Capture and each Token Home at the end adds.
+  payouts: {
+    classic: {
+      prizes: {
+        2: [{ coins: 20, xp: 100 }, { coins: 5, xp: 40 }],
+        3: [{ coins: 30, xp: 120 }, { coins: 10, xp: 60 }, { coins: 0, xp: 30 }],
+        4: [{ coins: 40, xp: 150 }, { coins: 20, xp: 90 }, { coins: 5, xp: 50 }, { coins: 0, xp: 30 }],
+      },
+      // bonuses kept to a minimum for now; will likely be increased in the near future after tuning
+      captureBonus: { coins: 0, xp: 1 },
+      tokenHomeBonus: { coins: 0, xp: 1 },
+    },
+    oneKillWin: {
+      // Every Player but the winner shares 2nd, as nobody brings a Token Home.
+      prizes: {
+        2: [{ coins: 15, xp: 60 }, { coins: 0, xp: 20 }],
+        3: [{ coins: 20, xp: 70 }, { coins: 0, xp: 20 }],
+        4: [{ coins: 25, xp: 80 }, { coins: 0, xp: 20 }],
+      },
+      // no bonuses for capture and reaching home, as they are not valid for OKW
+      captureBonus: { coins: 0, xp: 0 },
+      tokenHomeBonus: { coins: 0, xp: 0 },
+    },
+  },
+  // Against AI Players only: this much of the XP, and no Coins.
+  aiXpFraction: 0.5,
+  minTurnsBeforeForfeitPays: 10,
+  dailyCoinCap: 200,
+  // 00:00 IST, India being 5 hours 30 minutes ahead of UTC all year.
+  dailyReset: { utcOffsetMinutes: 330 },
+  signUpBonus: { coins: 100, xp: 50 },
+};

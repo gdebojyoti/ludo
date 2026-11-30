@@ -5,9 +5,11 @@ import { randomInt as cryptoRandomInt, randomUUID } from "node:crypto";
 import {
   applyMove,
   classicRules,
+  dayStartedAt,
   dieFaces,
   movePlaysOutFor,
   earnsExtraRoll,
+  economyConfig,
   gameCodeLength,
   giveOutSeats,
   indexAfter,
@@ -15,19 +17,30 @@ import {
   isValidPlayerName,
   legalMoves,
   nextTakenSeat,
+  payout,
   rollPlaysOutFor,
   startingTokens,
   tokensHome,
   wonByMove,
+  type EconomyConfig,
   type GameMode,
   type RejectionReason,
   type Seat,
   type TokenPosition,
 } from "@ludo/shared";
 
+import type { AccountStore } from "./account-store.js";
 import type { GameNotifier } from "./game-notifier.js";
-import { toGameResult, type GameResult, type GameResultStore } from "./game-results.js";
-import type { Game, GameBoard, GamePlayer, GameSeat, GameStore, JoinedVia } from "./game-store.js";
+import { toGameResult, type GameResult, type GameResultStore, type PlayerResult } from "./game-results.js";
+import type {
+  Game,
+  GameBoard,
+  GamePlayer,
+  GameSeat,
+  GameStore,
+  JoinedVia,
+  WorkedOutEarnings,
+} from "./game-store.js";
 import type { PlayerAccount } from "./identity.js";
 
 export type CommandResult = { ok: true; game: Game } | { ok: false; reason: RejectionReason };
@@ -40,13 +53,15 @@ export type Clock = () => Date;
 
 // Every random choice in a Game goes through `randomInt`, so tests can script them. A Game's ID isn't one: it plays no
 // part in the rules, and is never sent to a Player. Every time a Game is created or saved is read from `now`, so
-// tests can script those too.
+// tests can script those too. Each won Game pays the Accounts in it, into `accounts`, by `economy`.
 export const createGameService = (
   store: GameStore,
   results: GameResultStore,
+  accounts: AccountStore,
   notifier: GameNotifier,
   randomInt: RandomInt = cryptoRandomInt,
   now: Clock = () => new Date(),
+  economy: EconomyConfig = economyConfig,
 ) => {
   const oneAtATime = createQueue();
 
@@ -58,14 +73,18 @@ export const createGameService = (
   /**
    * Saves the Game as of `savedAt`, now unless it's given, and publishes it, with the Player who just Left it if
    * they're no longer in it. Published before the command returns, so each Player is sent the change before the reply
-   * to their command. A Game saved as won has just ended, as nothing changes it after that, so its result is kept.
+   * to their command. A Game saved as won has just ended, as nothing changes it after that, so its result is kept, and
+   * its Accounts paid.
    */
   const save = async (game: Game, { leaverId, savedAt = timestamp() }: SaveOptions = {}): Promise<Game> => {
     const saved = { ...game, updatedAt: savedAt };
     await store.save(saved);
     notifier.publish(saved, leaverId);
     const result = toGameResult(saved, savedAt);
-    if (result) keepResult(result);
+    if (result) {
+      keepResult(result);
+      payAccounts(saved, result);
+    }
     return saved;
   };
 
@@ -80,6 +99,78 @@ export const createGameService = (
       console.error(`The result of Game ${result.gameId} couldn't be kept:`, reason);
     });
   };
+
+  /**
+   * Pays each Account in the won Game what it earned (ADR-0012), then sends each of its Players still on the Game what
+   * their Account earned, without waiting, as for its result. Guests and AI Players earn nothing, and nor does a Player
+   * who Left. An Account has one Seat in a Game (see `joinGame` and `signIn`), so it's paid once. An Account that can't
+   * be paid is logged and told so, and the others are still paid.
+   */
+  const payAccounts = (game: Game, result: GameResult) => {
+    const payable = result.players.filter((player): player is PlayerResult & { accountId: string } => {
+      return player.accountId !== null && !player.left;
+    });
+    const endedByForfeit = result.players.filter((player) => !player.left).length === 1;
+    const endedAt = new Date(result.endedAt);
+    const cap = { coins: economy.dailyCoinCap, since: dayStartedAt(endedAt, economy.dailyReset) };
+    const pay = async (player: PlayerResult & { accountId: string }): Promise<[string, WorkedOutEarnings]> => {
+      const { accountId } = player;
+      const againstHumans = result.players.some((other) => other.seat !== player.seat && other.joinedVia === "webApp");
+      const prize = payout({
+        mode: result.mode,
+        players: result.players.length,
+        standing: player.standing,
+        left: player.left,
+        againstHumans,
+        turnsPlayed: result.turnsPlayed,
+        endedByForfeit,
+        captures: player.captures,
+        tokensHome: player.tokensHome,
+      }, economy);
+      const { gameId } = result;
+      const gamePay = { accountId, gameId, againstHumans, ...prize, at: endedAt };
+      // A failure is most often one database connection that has dropped, which the pool replaces, so a try a moment
+      // later works. Paying for a Game already paid returns what was recorded, so a try that did record the pay, but
+      // whose answer was lost, doesn't pay twice.
+      for (const [index, delay] of [0, ...payRetryDelays].entries()) {
+        await new Promise((resolve) => setTimeout(resolve, delay));
+        try {
+          return [accountId, { state: "paid", ...await accounts.payForGame(gamePay, cap) }];
+        } catch (error) {
+          if (index < payRetryDelays.length) continue;
+          const reason = error instanceof Error ? error.message : String(error);
+          console.error(`Account ${accountId} couldn't be paid for Game ${gameId}:`, reason);
+        }
+      }
+      return [accountId, { state: "failed" }];
+    };
+    Promise.all(payable.map(pay))
+      .then((paid) => showEarnings(game, new Map(paid)))
+      .catch((error: unknown) => {
+        const reason = error instanceof Error ? error.message : String(error);
+        console.error(`What the Accounts in Game ${game.id} earned couldn't be sent:`, reason);
+      });
+  };
+
+  /**
+   * Saves the won Game with what each Account in it earned, or that it couldn't be worked out, and sends it to every
+   * Player whose newest Game it still is, as each Account's is shown on its Seat. One who has since gone on to another
+   * Game isn't sent it, as it would take the place of that one.
+   */
+  const showEarnings = oneAtATime(async (game: Game, paid: Map<string, WorkedOutEarnings>) => {
+    if (paid.size === 0) return;
+    const players = game.players.map((player) => {
+      const earnings = player.accountId === null ? undefined : paid.get(player.accountId);
+      return earnings ? { ...player, earnings } : player;
+    });
+    const recipients: string[] = [];
+    for (const { playerId } of players) {
+      if ((await store.findLastGameByPlayer(playerId))?.id === game.id) recipients.push(playerId);
+    }
+    const withEarnings = { ...game, players };
+    await store.save(withEarnings);
+    if (recipients.length > 0) notifier.publish(withEarnings, undefined, recipients);
+  });
 
   const newGameCode = async (): Promise<string> => {
     for (;;) {
@@ -154,7 +245,7 @@ export const createGameService = (
       state: "lobby",
       gameCode: await newGameCode(),
       hostId: playerId,
-      players: [{ playerId, playerName: playerName.trim(), joinedVia, accountId }],
+      players: [{ playerId, playerName: playerName.trim(), joinedVia, accountId, earnings: null }],
       board: null,
       createdAt,
       updatedAt: createdAt,
@@ -165,7 +256,8 @@ export const createGameService = (
   /**
    * Adds the Player, who joined `joinedVia`, known by the Account with this ID, or none, to the Game in the Lobby with
    * this Game code, after the Players already in it. The join that fills the Lobby starts the Game, after which its Game
-   * code no longer finds it. Joins run one at a time, so two Players can't both take the last place.
+   * code no longer finds it. Joins run one at a time, so two Players can't both take the last place. An Account has one
+   * place in a Game, so it can't join one it's already in from another browser.
    */
   const joinGame = oneAtATime(async (
     playerId: string,
@@ -179,7 +271,11 @@ export const createGameService = (
     if (await store.findActiveGameByPlayer(playerId)) return { ok: false, reason: "alreadyInActiveGame" };
     const game = await store.findLobbyGameByCode(gameCode);
     if (!game) return { ok: false, reason: "gameCodeNotFound" };
-    const players = [...game.players, { playerId, playerName: playerName.trim(), joinedVia, accountId }];
+    if (accountId !== null && game.players.some((other) => other.accountId === accountId)) {
+      return { ok: false, reason: "accountAlreadyInGame" };
+    }
+    const player = { playerId, playerName: playerName.trim(), joinedVia, accountId, earnings: null };
+    const players = [...game.players, player];
     const joined = { ...game, players };
     return { ok: true, game: await save(players.length === classicRules.maxPlayers ? started(joined) : joined) };
   });
@@ -307,14 +403,18 @@ export const createGameService = (
 
   /**
    * The Player, whose browser is signed in to the Account, is known by it in their active Game from now on, and shown by
-   * its Player name, if it has one: a Guest who signs in during a Game stays in it. Says whether that changed the Game,
-   * which is then sent to every Player in it. A browser that connects without a Session changes nothing here: what a
-   * Sign out during a Game does is for #66 to decide.
+   * its Player name, if it has one: a Guest who signs in during a Game stays in it. One whose Account already has another
+   * Seat or place in the Game, or Left one, stays a Guest in it, as an Account has one place in a Game. Says whether that
+   * changed the Game, which is then sent to every Player in it. A browser that connects without a Session changes nothing
+   * here: what a Sign out during a Game does is for #66 to decide.
    */
   const signIn = oneAtATime(async (playerId: string, account: PlayerAccount): Promise<boolean> => {
     const game = await store.findActiveGameByPlayer(playerId);
     const player = game?.players.find((other) => other.playerId === playerId);
     if (!game || !player) return false;
+    const elsewhere = [...game.players, ...game.board?.seats ?? []]
+      .some((other) => other.playerId !== playerId && other.accountId === account.accountId);
+    if (elsewhere) return false;
     const playerName = account.playerName ?? player.playerName;
     if (player.accountId === account.accountId && player.playerName === playerName) return false;
     const { accountId } = account;
@@ -376,6 +476,9 @@ interface SaveOptions {
   /** When the Game is saved, as an ISO 8601 time; now unless it's given. */
   savedAt?: string;
 }
+
+/** How long, in milliseconds, to wait before each try again of an Account's pay that failed. */
+const payRetryDelays = [250, 1000];
 
 /** The Seats with a Player in them, by number. */
 const takenSeats = (board: GameBoard): Seat[] => {

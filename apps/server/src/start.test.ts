@@ -15,7 +15,10 @@ afterEach(async () => {
 /** A Seat's 4 Tokens, all in its Yard. */
 const inYard = Array.from({ length: 4 }, () => ({ area: "yard" }));
 
-const emptySeat = { playerName: null, left: false, away: false, signedIn: false, tokens: [], standing: null };
+/** A Seat before the Game is won: nobody in it has Left, is Away or signed in, or has a Standing or earnings yet. */
+const seatInPlay = { left: false, away: false, signedIn: false, standing: null, earnings: null };
+
+const emptySeat = { ...seatInPlay, playerName: null, tokens: [] };
 
 describe("the Host starting the Game", () => {
   it("with 2 Players seats them opposite each other, and sends each of them the Board from their own Seat", async () => {
@@ -33,22 +36,23 @@ describe("the Host starting the Game", () => {
       { playerName: "Ginny Weasley", isHost: false, away: false, signedIn: false },
     ];
     const seats = [
-      { playerName: "Luna Lovegood", left: false, away: false, signedIn: false, tokens: inYard, standing: null },
+      { ...seatInPlay, playerName: "Luna Lovegood", tokens: inYard },
       emptySeat,
-      { playerName: "Ginny Weasley", left: false, away: false, signedIn: false, tokens: inYard, standing: null },
+      { ...seatInPlay, playerName: "Ginny Weasley", tokens: inYard },
       emptySeat,
     ];
-    // Nobody has Rolled yet, or won.
+    // Nobody has Rolled yet, or won, so nobody has earned anything.
     const board = {
       seats, turn: 0, rolled: false, lastRoll: null, lastMove: null, moves: [], extraRoll: false, winner: null,
     };
+    const game = { mode: "classic", state: "playing", gameCode: null, players, earnings: null };
     expect(await host.nextMessage()).toEqual({
       event: "game",
-      game: { mode: "classic", state: "playing", gameCode: null, isHost: true, players, board: { ...board, seat: 0 } },
+      game: { ...game, isHost: true, board: { ...board, seat: 0 } },
     });
     expect(await joiner.nextMessage()).toEqual({
       event: "game",
-      game: { mode: "classic", state: "playing", gameCode: null, isHost: false, players, board: { ...board, seat: 2 } },
+      game: { ...game, isHost: false, board: { ...board, seat: 2 } },
     });
   });
 
