@@ -1,5 +1,5 @@
-// The economy (ADR-0012): every amount, threshold, cap and reset time in one config, so the server, which awards Coins
-// and XP, and the web app, which shows them, never disagree, and the payout for a finished Game, worked out from it.
+// The economy (ADR-0012): what its config holds, and the rules worked out from it, the payout for a finished Game and
+// the day the Coin cap counts. The values Ludo runs with are in `config/economy.ts`.
 import type { GameMode } from "./rules.js";
 
 /** Some Coins and XP. */
@@ -11,6 +11,10 @@ export interface Prize {
 /** How many Players a Game can have. */
 export type PlayerCount = 2 | 3 | 4;
 
+/**
+ * Every amount, threshold, cap and reset time Coins and XP are paid by, in one config, so the server, which awards
+ * them, and the web app, which shows them, never disagree.
+ */
 export interface EconomyConfig {
   /** What a Classic Game pays, for each number of Players, by Standing: the winner's first. */
   classic: Record<PlayerCount, Prize[]>;
@@ -31,25 +35,6 @@ export interface EconomyConfig {
   /** What an Account gets, once, the first time Ludo sees it. Its Coins are outside the Coin cap. */
   signUpBonus: Prize;
 }
-
-/** The economy Ludo runs with: first values, to be tuned. */
-export const economyConfig: EconomyConfig = {
-  classic: {
-    2: [{ coins: 20, xp: 100 }, { coins: 5, xp: 40 }],
-    3: [{ coins: 30, xp: 120 }, { coins: 10, xp: 60 }, { coins: 0, xp: 30 }],
-    4: [{ coins: 40, xp: 150 }, { coins: 20, xp: 90 }, { coins: 5, xp: 50 }, { coins: 0, xp: 30 }],
-  },
-  oneKillWin: {
-    winner: { 2: { coins: 15, xp: 60 }, 3: { coins: 20, xp: 70 }, 4: { coins: 25, xp: 80 } },
-    baseXp: 20,
-  },
-  aiXpFraction: 0.5,
-  minTurnsBeforeForfeitPays: 10,
-  dailyCoinCap: 200,
-  // 00:00 IST, India being 5 hours 30 minutes ahead of UTC all year.
-  dailyReset: { utcOffsetMinutes: 330 },
-  signUpBonus: { coins: 100, xp: 50 },
-};
 
 /** What a Player's payout is worked out from, once the Game is won. */
 export interface PayoutFor {
