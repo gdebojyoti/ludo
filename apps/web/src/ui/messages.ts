@@ -45,6 +45,7 @@ export const connectionMessages: Record<ConnectionStatus, string> = {
 };
 
 export const rejectionMessages: Record<RejectionReason, string> = {
+  accountAlreadyInGame: "You're already in that game, signed in to your account in another browser.",
   alreadyInActiveGame: "You're already in a game. You can only be in one game at a time.",
   alreadyRolled: "You've already rolled. Pick a token to move.",
   gameCodeNotFound: "No game found with that code. Check it with your friend. " +

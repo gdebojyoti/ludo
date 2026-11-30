@@ -149,6 +149,7 @@ export interface SnapshotSeat {
  * `serverError`, which any command but `ping` can give.
  */
 export type RejectionReason =
+  | "accountAlreadyInGame"
   | "alreadyInActiveGame"
   | "alreadyRolled"
   | "gameCodeNotFound"
@@ -192,8 +193,9 @@ export interface ClientToServerEvents {
   ) => void;
   /**
    * Joins the Game in the Lobby with this Game code, shown by this Player name. Refused for the same Player names as
-   * `createGame`, if the Player is already in an active Game, or if no Game in the Lobby has the code. The join that
-   * fills the Lobby starts the Game, so a full Game is no longer in it.
+   * `createGame`, if the Player is already in an active Game, if no Game in the Lobby has the code, or if the browser's
+   * Account is already in it, from another browser. The join that fills the Lobby starts the Game, so a full Game is no
+   * longer in it.
    */
   joinGame: (
     gameCode: string,

@@ -96,25 +96,19 @@ export const createGameService = (
   /**
    * Pays each Account in the won Game what it earned (ADR-0012), then sends each of its Players still on the Game what
    * their Account earned, without waiting, as for its result. Guests and AI Players earn nothing, and nor does a Player
-   * who Left. An Account given more than one Seat is paid once, for the best Standing among them. An Account that can't
+   * who Left. An Account has one Seat in a Game (see `joinGame` and `signIn`), so it's paid once. An Account that can't
    * be paid is logged, and the others are still paid.
    */
   const payAccounts = (game: Game, result: GameResult) => {
-    const best = new Map<string, PlayerResult>();
-    for (const player of result.players) {
-      const bestSoFar = player.accountId && best.get(player.accountId);
-      if (player.accountId && !player.left && (!bestSoFar || player.standing < bestSoFar.standing)) {
-        best.set(player.accountId, player);
-      }
-    }
+    const payable = result.players.filter((player): player is PlayerResult & { accountId: string } => {
+      return player.accountId !== null && !player.left;
+    });
     const endedByForfeit = result.players.filter((player) => !player.left).length === 1;
     const endedAt = new Date(result.endedAt);
     const cap = { coins: economy.dailyCoinCap, since: dayStartedAt(endedAt, economy.dailyReset) };
-    const pay = async ([accountId, player]: [string, PlayerResult]) => {
-      // An opponent is another Player: never the Account itself, in another Seat.
-      const againstHumans = result.players.some((other) => {
-        return other.joinedVia === "webApp" && other.seat !== player.seat && other.accountId !== accountId;
-      });
+    const pay = async (player: PlayerResult & { accountId: string }) => {
+      const { accountId } = player;
+      const againstHumans = result.players.some((other) => other.seat !== player.seat && other.joinedVia === "webApp");
       const prize = payout({
         mode: result.mode,
         players: result.players.length,
@@ -136,7 +130,7 @@ export const createGameService = (
         return [];
       }
     };
-    Promise.all([...best].map(pay))
+    Promise.all(payable.map(pay))
       .then((paid) => showEarnings(game, new Map(paid.flat())))
       .catch((error: unknown) => {
         const reason = error instanceof Error ? error.message : String(error);
@@ -247,7 +241,8 @@ export const createGameService = (
   /**
    * Adds the Player, who joined `joinedVia`, known by the Account with this ID, or none, to the Game in the Lobby with
    * this Game code, after the Players already in it. The join that fills the Lobby starts the Game, after which its Game
-   * code no longer finds it. Joins run one at a time, so two Players can't both take the last place.
+   * code no longer finds it. Joins run one at a time, so two Players can't both take the last place. An Account has one
+   * place in a Game, so it can't join one it's already in from another browser.
    */
   const joinGame = oneAtATime(async (
     playerId: string,
@@ -261,6 +256,9 @@ export const createGameService = (
     if (await store.findActiveGameByPlayer(playerId)) return { ok: false, reason: "alreadyInActiveGame" };
     const game = await store.findLobbyGameByCode(gameCode);
     if (!game) return { ok: false, reason: "gameCodeNotFound" };
+    if (accountId !== null && game.players.some((other) => other.accountId === accountId)) {
+      return { ok: false, reason: "accountAlreadyInGame" };
+    }
     const player = { playerId, playerName: playerName.trim(), joinedVia, accountId, earnings: null };
     const players = [...game.players, player];
     const joined = { ...game, players };
@@ -390,14 +388,18 @@ export const createGameService = (
 
   /**
    * The Player, whose browser is signed in to the Account, is known by it in their active Game from now on, and shown by
-   * its Player name, if it has one: a Guest who signs in during a Game stays in it. Says whether that changed the Game,
-   * which is then sent to every Player in it. A browser that connects without a Session changes nothing here: what a
-   * Sign out during a Game does is for #66 to decide.
+   * its Player name, if it has one: a Guest who signs in during a Game stays in it. One whose Account already has another
+   * Seat or place in the Game, or Left one, stays a Guest in it, as an Account has one place in a Game. Says whether that
+   * changed the Game, which is then sent to every Player in it. A browser that connects without a Session changes nothing
+   * here: what a Sign out during a Game does is for #66 to decide.
    */
   const signIn = oneAtATime(async (playerId: string, account: PlayerAccount): Promise<boolean> => {
     const game = await store.findActiveGameByPlayer(playerId);
     const player = game?.players.find((other) => other.playerId === playerId);
     if (!game || !player) return false;
+    const elsewhere = [...game.players, ...game.board?.seats ?? []]
+      .some((other) => other.playerId !== playerId && other.accountId === account.accountId);
+    if (elsewhere) return false;
     const playerName = account.playerName ?? player.playerName;
     if (player.accountId === account.accountId && player.playerName === playerName) return false;
     const { accountId } = account;

@@ -481,6 +481,8 @@ const optionalPlayerName = z.string({ error: "playerName must be text" }).option
 
 /** What each refusal means to the AI, and what to do next. */
 const explanations: Record<RejectionReason, string> = {
+  // AI Players have no Account, so no tool is refused this way.
+  accountAlreadyInGame: "Your Account is already in that Game.",
   alreadyInActiveGame: "You're already in a Game that hasn't ended, and you can only be in one at a time. Finish " +
     "it, or call leave_game, before creating or joining another.",
   // wait_for_turn only Rolls for a Player who hasn't, so no tool is refused this way.

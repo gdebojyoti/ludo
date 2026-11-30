@@ -199,23 +199,6 @@ describe("a Game against AI Players", () => {
     expect(await server.ledger(lunaId)).toMatchObject([{}, { coins: 0, xp: 50, againstHumans: false }]);
   });
 
-  it("pays no Coins when the only other Player who joined through the web app is the same Account", async () => {
-    await scriptRolls(...everyTokenHome);
-    const luna = signedIn("Luna Lovegood");
-    const otherBrowser = server.createPlayer();
-    otherBrowser.signIn({ accountId: luna.accountId, name: "Luna Lovegood" });
-    const { host, gameCode } = await server.hostInLobby({ player: luna.player });
-    await (await server.connectAi()).joinGame(gameCode);
-    await server.playerInLobby(gameCode, { player: otherBrowser });
-    await host.startGame();
-
-    await hostBringsEveryTokenHome(host);
-
-    // Paid once, for the better Standing of its two Seats, as if against AI Players only: 1st of 3, at half the XP.
-    expect(await earningsSentTo(host)).toEqual({ coins: 0, xp: 60, coinsHeldBack: 0, coinCapLeft: 50 });
-    expect(await server.ledger(luna.accountId)).toMatchObject([{}, { coins: 0, xp: 60, againstHumans: false }]);
-  });
-
   it("pays in full with a Guest who joined through the web app among the opponents", async () => {
     const { host, lunaId } = await wonAgainstAnAi({ withGuest: true });
 
