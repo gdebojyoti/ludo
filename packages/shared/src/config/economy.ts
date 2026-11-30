@@ -34,5 +34,7 @@ export const economyConfig: EconomyConfig = {
   dailyCoinCap: 200,
   // 00:00 IST, India being 5 hours 30 minutes ahead of UTC all year.
   dailyReset: { utcOffsetMinutes: 330 },
-  signUpBonus: { coins: 100, xp: 50 },
+  signUpBonus: { coins: 75, xp: 175 },
+  // One Level for every 200 XP, for now.
+  xpPerLevel: 200,
 };

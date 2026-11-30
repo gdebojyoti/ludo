@@ -70,6 +70,10 @@ describe("the economy config", () => {
     expect(Number.isInteger(economyConfig.dailyCoinCap) && economyConfig.dailyCoinCap >= 0).toBe(true);
   });
 
+  it("takes a whole number of XP, at least 1, for each Level", () => {
+    expect(Number.isInteger(economyConfig.xpPerLevel) && economyConfig.xpPerLevel >= 1).toBe(true);
+  });
+
   it("resets the Coin cap at 00:00 IST, 5 hours 30 minutes ahead of UTC (ADR-0012)", () => {
     expect(economyConfig.dailyReset).toEqual({ utcOffsetMinutes: 330 });
   });

@@ -15,6 +15,9 @@ afterEach(async () => {
 /** What the server first sends the Player when they open a new tab. */
 const messageOnReturn = async (player: Player) => (await player.connect()).nextMessage();
 
+/** What a Game shows before it's won: no earnings, and no payout. */
+const notWon = { earnings: null, payout: null };
+
 describe("connecting", () => {
   it("tells a Player with no active Game that they have none", async () => {
     const tab = await server.createPlayer().connect();
@@ -39,6 +42,7 @@ describe("creating a Game", () => {
         players: [{ playerName: "Luna Lovegood", isHost: true, away: false, signedIn: false }],
         board: null,
         earnings: null,
+        payout: null,
       },
     });
   });
@@ -192,12 +196,12 @@ describe("joining a Game", () => {
     ];
     expect(reply).toEqual({
       ok: true,
-      game: { mode: "classic", state: "lobby", gameCode, isHost: false, players, board: null, earnings: null },
+      game: { mode: "classic", state: "lobby", gameCode, isHost: false, players, board: null, ...notWon },
     });
     expect(await tab.nextMessage()).toEqual({ event: "game", game: reply.ok && reply.game });
     expect(await host.nextMessage()).toEqual({
       event: "game",
-      game: { mode: "classic", state: "lobby", gameCode, isHost: true, players, board: null, earnings: null },
+      game: { mode: "classic", state: "lobby", gameCode, isHost: true, players, board: null, ...notWon },
     });
   });
 
@@ -396,11 +400,11 @@ describe("a Player who isn't the Host Leaving the Lobby", () => {
     ];
     expect(await host.nextMessage()).toEqual({
       event: "game",
-      game: { mode: "classic", state: "lobby", gameCode, isHost: true, players, board: null, earnings: null },
+      game: { mode: "classic", state: "lobby", gameCode, isHost: true, players, board: null, ...notWon },
     });
     expect(await stayer.nextMessage()).toEqual({
       event: "game",
-      game: { mode: "classic", state: "lobby", gameCode, isHost: false, players, board: null, earnings: null },
+      game: { mode: "classic", state: "lobby", gameCode, isHost: false, players, board: null, ...notWon },
     });
   });
 
@@ -450,6 +454,7 @@ describe("the Host Leaving the Lobby", () => {
         players: [{ playerName: "Luna Lovegood", isHost: true, away: false, signedIn: false }],
         board: null,
         earnings: null,
+        payout: null,
       },
     };
     expect(await host.nextMessage()).toEqual(cancelled);
@@ -475,6 +480,7 @@ describe("the Host Leaving the Lobby", () => {
         ],
         board: null,
         earnings: null,
+        payout: null,
       },
     });
     expect(await joiner.createGame("Ginny Weasley")).toMatchObject({ ok: true, game: { state: "lobby" } });

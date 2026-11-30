@@ -28,6 +28,8 @@ export interface EconomyConfig {
   dailyReset: { utcOffsetMinutes: number };
   /** What an Account gets, once, the first time Ludo sees it. Its Coins are outside the Coin cap. */
   signUpBonus: Prize;
+  /** The XP each Level takes, the same for every one, from Level 1 at no XP. */
+  xpPerLevel: number;
 }
 
 /** What a Game of one Game mode pays. A Game mode that has no bonus sets it to none. */
@@ -79,6 +81,36 @@ export const payout = (player: PayoutFor, economy: EconomyConfig): Prize => {
   return { coins: 0, xp: Math.floor(prize.xp * economy.aiXpFraction) };
 };
 
+/** Why a Game paid a Player less than their Standing pays against humans. */
+export type PayoutReason = "endedEarly" | "onlyAiOpponents";
+
+/**
+ * Why a Player's payout from a won Game is less than their Standing pays against humans, or null if it isn't: the Game
+ * ended by forfeit too soon to pay anyone, or every opponent was an AI Player. A Game ended too soon says only that, as
+ * it pays nothing whoever played it. A Player who Left has no reason: they earn nothing, whatever the Game.
+ */
+export const payoutReason = (player: PayoutFor, economy: EconomyConfig): PayoutReason | null => {
+  if (player.left) return null;
+  if (player.endedByForfeit && player.turnsPlayed < economy.minTurnsBeforeForfeitPays) return "endedEarly";
+  if (!player.againstHumans) return "onlyAiOpponents";
+  return null;
+};
+
+/** An Account's Level, worked out from all the XP it has. */
+export interface LevelProgress {
+  /** Its Level, from 1. */
+  level: number;
+  /** The XP it has towards the next Level. */
+  xpIntoLevel: number;
+  /** The XP the next Level takes, from the start of this one. */
+  xpForNextLevel: number;
+}
+
+/** The Level an Account with this much XP is at, and how far it is towards the next. */
+export const levelOf = (xp: number, { xpPerLevel }: EconomyConfig): LevelProgress => {
+  return { level: Math.floor(xp / xpPerLevel) + 1, xpIntoLevel: xp % xpPerLevel, xpForNextLevel: xpPerLevel };
+};
+
 /** What the Player's Standing pays in their Game mode, with its bonuses, against humans. */
 const prizeFor = ({ mode, players, standing, captures, tokensHome }: PayoutFor, economy: EconomyConfig): Prize => {
   const { prizes, captureBonus, tokenHomeBonus } = economy.payouts[mode];
@@ -98,4 +130,9 @@ export const dayStartedAt = (now: Date, { utcOffsetMinutes }: EconomyConfig["dai
   // Shifted to the reset's own time, a day starts at a whole number of days since 1970.
   const local = now.getTime() + offset;
   return new Date(local - (((local % dayLength) + dayLength) % dayLength) - offset);
+};
+
+/** When the day the Coin cap counts, as of `now`, ends, and the cap resets: the next reset after it. */
+export const dayEndsAt = (now: Date, dailyReset: EconomyConfig["dailyReset"]): Date => {
+  return new Date(dayStartedAt(now, dailyReset).getTime() + 24 * 60 * 60_000);
 };
