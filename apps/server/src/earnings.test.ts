@@ -5,20 +5,27 @@ import { createMemoryAccountStore, type AccountStore } from "./account-store.js"
 import { startServer, type Connection, type Player, type TestServer } from "./testing.js";
 
 // Values of the tests' own, so tuning the real economy never breaks a test.
+// Bonuses are none, unless a test is about them, so the rest are paid by Standing alone.
+const noBonuses = { captureBonus: { coins: 0, xp: 0 }, tokenHomeBonus: { coins: 0, xp: 0 } };
+
 const economy: EconomyConfig = {
-  classic: {
-    prizes: {
-      2: [{ coins: 20, xp: 100 }, { coins: 5, xp: 40 }],
-      3: [{ coins: 30, xp: 120 }, { coins: 10, xp: 60 }, { coins: 0, xp: 30 }],
-      4: [{ coins: 40, xp: 150 }, { coins: 20, xp: 90 }, { coins: 5, xp: 50 }, { coins: 0, xp: 30 }],
+  payouts: {
+    classic: {
+      prizes: {
+        2: [{ coins: 20, xp: 100 }, { coins: 5, xp: 40 }],
+        3: [{ coins: 30, xp: 120 }, { coins: 10, xp: 60 }, { coins: 0, xp: 30 }],
+        4: [{ coins: 40, xp: 150 }, { coins: 20, xp: 90 }, { coins: 5, xp: 50 }, { coins: 0, xp: 30 }],
+      },
+      ...noBonuses,
     },
-    // None, unless a test is about them, so the rest are paid by Standing alone.
-    captureBonus: { coins: 0, xp: 0 },
-    tokenHomeBonus: { coins: 0, xp: 0 },
-  },
-  oneKillWin: {
-    winner: { 2: { coins: 15, xp: 60 }, 3: { coins: 20, xp: 70 }, 4: { coins: 25, xp: 80 } },
-    baseXp: 20,
+    oneKillWin: {
+      prizes: {
+        2: [{ coins: 15, xp: 60 }, { coins: 0, xp: 20 }],
+        3: [{ coins: 20, xp: 70 }, { coins: 0, xp: 20 }],
+        4: [{ coins: 25, xp: 80 }, { coins: 0, xp: 20 }],
+      },
+      ...noBonuses,
+    },
   },
   aiXpFraction: 0.5,
   minTurnsBeforeForfeitPays: 2,
@@ -179,7 +186,10 @@ describe("the Token Home bonus, in Classic", () => {
   it("adds the config's bonus for each of the Player's Tokens Home at the end", async () => {
     await server.close();
     server = await startServer({
-      economy: { ...economy, classic: { ...economy.classic, tokenHomeBonus: { coins: 1, xp: 2 } } },
+      economy: {
+        ...economy,
+        payouts: { ...economy.payouts, classic: { ...economy.payouts.classic, tokenHomeBonus: { coins: 1, xp: 2 } } },
+      },
       now: () => new Date(time),
       // The Game code, then the first Player, then each Roll.
       randomInt: scripted(42, 0, ...everyTokenHome.map((roll) => roll - 1)),

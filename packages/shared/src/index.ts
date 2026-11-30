@@ -16,7 +16,7 @@ export type {
   SnapshotSeat,
 } from "./events.js";
 export { indexAfter } from "./events.js";
-export type { EconomyConfig, PayoutFor, PlayerCount, Prize } from "./economy.js";
+export type { EconomyConfig, GameModePayout, PayoutFor, PlayerCount, Prize } from "./economy.js";
 export { economyConfig } from "./config/economy.js";
 export { dayStartedAt, payout } from "./economy.js";
 export { captureReturnFor, movePlaysOutFor, restFor, rollPlaysOutFor, stepEvery, tumbleFor } from "./playout.js";

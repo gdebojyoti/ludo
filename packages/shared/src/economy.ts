@@ -16,21 +16,8 @@ export type PlayerCount = 2 | 3 | 4;
  * them, and the web app, which shows them, never disagree.
  */
 export interface EconomyConfig {
-  classic: {
-    /** What a Classic Game pays, for each number of Players, by Standing: the winner's first. */
-    prizes: Record<PlayerCount, Prize[]>;
-    /** What each opponent's Token a Player Captured adds to their pay. */
-    captureBonus: Prize;
-    /** What each of a Player's Tokens Home at the end adds to their pay. */
-    tokenHomeBonus: Prize;
-  };
-  /** One Kill Win has no bonuses for Captures or Tokens Home. */
-  oneKillWin: {
-    /** What a One Kill Win Game pays its winner, for each number of Players. */
-    winner: Record<PlayerCount, Prize>;
-    /** The XP every other Player who finishes earns. They earn no Coins. */
-    baseXp: number;
-  };
+  /** What a Game pays, for each Game mode, in the same shape for every one, so one rule pays them all. */
+  payouts: Record<GameMode, GameModePayout>;
   /** The fraction of its XP a Game pays when every opponent is an AI Player, rounded down. Such a Game pays no Coins. */
   aiXpFraction: number;
   /** The fewest Turns a Game ended by forfeit must have begun for it to pay anyone. */
@@ -41,6 +28,19 @@ export interface EconomyConfig {
   dailyReset: { utcOffsetMinutes: number };
   /** What an Account gets, once, the first time Ludo sees it. Its Coins are outside the Coin cap. */
   signUpBonus: Prize;
+}
+
+/** What a Game of one Game mode pays. A Game mode that has no bonus sets it to none. */
+export interface GameModePayout {
+  /**
+   * What each Standing pays, for each number of Players: the winner's first. A Standing past the end of the list is
+   * paid as the last one listed, so Standings that pay the same needn't be repeated.
+   */
+  prizes: Record<PlayerCount, [Prize, ...Prize[]]>;
+  /** What each opponent's Token a Player Captured adds to their pay. */
+  captureBonus: Prize;
+  /** What each of a Player's Tokens Home at the end adds to their pay. */
+  tokenHomeBonus: Prize;
 }
 
 /** What a Player's payout is worked out from, once the Game is won. */
@@ -67,10 +67,9 @@ export interface PayoutFor {
 const nothing: Prize = { coins: 0, xp: 0 };
 
 /**
- * The Coins and XP a Player earns from a won Game, before the Coin cap: by their Standing, the winner the most, and in
- * One Kill Win, Coins only for the winner. In Classic, each Capture and each Token Home adds a bonus. A Player who Left
- * earns nothing, and so does everyone in a Game ended by forfeit too soon. A Game where every opponent is an AI Player
- * pays no Coins, and a fraction of the XP.
+ * The Coins and XP a Player earns from a won Game, before the Coin cap: what their Standing pays in their Game mode,
+ * with its bonus for each Capture and each Token Home. A Player who Left earns nothing, and so does everyone in a Game
+ * ended by forfeit too soon. A Game where every opponent is an AI Player pays no Coins, and a fraction of the XP.
  */
 export const payout = (player: PayoutFor, economy: EconomyConfig): Prize => {
   if (player.left) return nothing;
@@ -82,12 +81,10 @@ export const payout = (player: PayoutFor, economy: EconomyConfig): Prize => {
 
 /** What the Player's Standing pays in their Game mode, with its bonuses, against humans. */
 const prizeFor = ({ mode, players, standing, captures, tokensHome }: PayoutFor, economy: EconomyConfig): Prize => {
-  if (mode === "oneKillWin") {
-    if (standing !== 1) return { coins: 0, xp: economy.oneKillWin.baseXp };
-    return economy.oneKillWin.winner[players as PlayerCount] ?? nothing;
-  }
-  const { prizes, captureBonus, tokenHomeBonus } = economy.classic;
-  const prize = prizes[players as PlayerCount]?.[standing - 1] ?? nothing;
+  const { prizes, captureBonus, tokenHomeBonus } = economy.payouts[mode];
+  const listed = prizes[players as PlayerCount] ?? [nothing];
+  // A Standing past the end of the list is paid as the last one listed.
+  const prize = listed[Math.min(standing, listed.length) - 1] ?? nothing;
   return {
     coins: prize.coins + captures * captureBonus.coins + tokensHome * tokenHomeBonus.coins,
     xp: prize.xp + captures * captureBonus.xp + tokensHome * tokenHomeBonus.xp,
