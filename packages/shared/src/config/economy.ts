@@ -12,6 +12,7 @@ export const economyConfig: EconomyConfig = {
         3: [{ coins: 30, xp: 120 }, { coins: 10, xp: 60 }, { coins: 0, xp: 30 }],
         4: [{ coins: 40, xp: 150 }, { coins: 20, xp: 90 }, { coins: 5, xp: 50 }, { coins: 0, xp: 30 }],
       },
+      // bonuses kept to a minimum for now; will likely be increased in the near future after tuning
       captureBonus: { coins: 0, xp: 1 },
       tokenHomeBonus: { coins: 0, xp: 1 },
     },
@@ -22,6 +23,7 @@ export const economyConfig: EconomyConfig = {
         3: [{ coins: 20, xp: 70 }, { coins: 0, xp: 20 }],
         4: [{ coins: 25, xp: 80 }, { coins: 0, xp: 20 }],
       },
+      // no bonuses for capture and reaching home, as they are not valid for OKW
       captureBonus: { coins: 0, xp: 0 },
       tokenHomeBonus: { coins: 0, xp: 0 },
     },
