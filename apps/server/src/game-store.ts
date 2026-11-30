@@ -1,6 +1,6 @@
 // Where Games are kept. The game service only knows this interface, so the in-memory store (ADR-0004) can be swapped
 // for a Postgres one without touching game logic.
-import type { GameMode, GameState, Move, Roll, Seat, TokenPosition } from "@ludo/shared";
+import type { Earnings, GameMode, GameState, Move, Roll, Seat, TokenPosition } from "@ludo/shared";
 
 export interface Game {
   id: string;
@@ -56,6 +56,11 @@ export interface GamePlayer {
    * Guest or an AI Player. Never sent to any Player.
    */
   accountId: string | null;
+  /**
+   * What their Account earned from the Game, once it's won and paid; null until then, and always for a Guest or an AI
+   * Player.
+   */
+  earnings: Earnings | null;
 }
 
 export interface GameSeat {

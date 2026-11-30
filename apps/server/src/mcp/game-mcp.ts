@@ -179,7 +179,8 @@ const createGameTools = (
     const changed = new Promise<boolean>((resolve) => {
       if (stopped.aborted) return resolve(false);
       stopped.addEventListener("abort", () => resolve(false), { once: true });
-      unsubscribe = notifier.subscribe((game, leaverId) => {
+      unsubscribe = notifier.subscribe((game, leaverId, recipients) => {
+        if (recipients && !recipients.includes(playerId)) return;
         if (leaverId === playerId || game.players.some((player) => player.playerId === playerId)) resolve(true);
       });
     });

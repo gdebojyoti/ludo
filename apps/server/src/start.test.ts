@@ -38,17 +38,18 @@ describe("the Host starting the Game", () => {
       { playerName: "Ginny Weasley", left: false, away: false, signedIn: false, tokens: inYard, standing: null },
       emptySeat,
     ];
-    // Nobody has Rolled yet, or won.
+    // Nobody has Rolled yet, or won, so nobody has earned anything.
     const board = {
       seats, turn: 0, rolled: false, lastRoll: null, lastMove: null, moves: [], extraRoll: false, winner: null,
     };
+    const game = { mode: "classic", state: "playing", gameCode: null, players, earnings: null };
     expect(await host.nextMessage()).toEqual({
       event: "game",
-      game: { mode: "classic", state: "playing", gameCode: null, isHost: true, players, board: { ...board, seat: 0 } },
+      game: { ...game, isHost: true, board: { ...board, seat: 0 } },
     });
     expect(await joiner.nextMessage()).toEqual({
       event: "game",
-      game: { mode: "classic", state: "playing", gameCode: null, isHost: false, players, board: { ...board, seat: 2 } },
+      game: { ...game, isHost: false, board: { ...board, seat: 2 } },
     });
   });
 

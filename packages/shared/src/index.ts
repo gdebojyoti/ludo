@@ -2,6 +2,7 @@ export type {
   AccountSnapshot,
   Acknowledgement,
   ClientToServerEvents,
+  Earnings,
   GameSnapshot,
   GameState,
   Move,
@@ -13,6 +14,8 @@ export type {
   SnapshotSeat,
 } from "./events.js";
 export { indexAfter } from "./events.js";
+export type { EconomyConfig, PayoutFor, PlayerCount, Prize } from "./economy.js";
+export { dayStartedAt, economyConfig, payout } from "./economy.js";
 export { captureReturnFor, movePlaysOutFor, restFor, rollPlaysOutFor, stepEvery, tumbleFor } from "./playout.js";
 export { randomPlayerName } from "./player-names.js";
 export type { Settings, Theme } from "./settings.js";

@@ -1,0 +1,342 @@
+import type { EconomyConfig, Earnings, GameMode } from "@ludo/shared";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { createMemoryAccountStore, type AccountStore } from "./account-store.js";
+import { startServer, type Connection, type Player, type TestServer } from "./testing.js";
+
+// Values of the tests' own, so tuning the real economy never breaks a test.
+const economy: EconomyConfig = {
+  classic: {
+    2: [{ coins: 20, xp: 100 }, { coins: 5, xp: 40 }],
+    3: [{ coins: 30, xp: 120 }, { coins: 10, xp: 60 }, { coins: 0, xp: 30 }],
+    4: [{ coins: 40, xp: 150 }, { coins: 20, xp: 90 }, { coins: 5, xp: 50 }, { coins: 0, xp: 30 }],
+  },
+  oneKillWin: {
+    winner: { 2: { coins: 15, xp: 60 }, 3: { coins: 20, xp: 70 }, 4: { coins: 25, xp: 80 } },
+    baseXp: 20,
+  },
+  aiXpFraction: 0.5,
+  minTurnsBeforeForfeitPays: 2,
+  dailyCoinCap: 50,
+  dailyReset: { utcOffsetMinutes: 330 },
+  signUpBonus: { coins: 100, xp: 10 },
+};
+
+// 08:30 IST on 30 November, in the day the Coin cap counts from 00:00 IST that morning.
+const morning = "2026-11-30T03:00:00.000Z";
+
+let server: TestServer;
+let time: string;
+
+beforeEach(async () => {
+  time = morning;
+  server = await startServer({ economy, now: () => new Date(time) });
+});
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await server.close();
+});
+
+// A Token's whole 56-Cell journey Home, out on a 6, then nine 6s and a 2, every one of which earns another Roll.
+const tokenJourney = [6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 2];
+
+/** A new browser, signed in to a new Account, and the Account's ID. */
+const signedIn = (name: string): { player: Player; accountId: string } => {
+  const player = server.createPlayer();
+  return { player, accountId: player.signIn({ name }) };
+};
+
+/**
+ * Restarts the server with the next Game's first Turn the Host's, and its Rolls scripted to be these in turn, then 1s.
+ * Players, and their Sessions, belong to one server, so they're made after this.
+ */
+const scriptRolls = async (...rolls: number[]) => {
+  // The Game code, then the first Player, then each Roll.
+  server = await server.restartWithRandomNumbers(42, 0, ...rolls.map((roll) => roll - 1));
+};
+
+/**
+ * A Game in play, following `mode`, with these Players, the first its Host, in Seat 0, and a tab of each, in the same
+ * order.
+ */
+const gameInPlay = async <Players extends [Player, ...Player[]]>(mode: GameMode, players: Players) => {
+  const [hostPlayer, ...joiners] = players;
+  const { host, gameCode } = await server.hostInLobby({ player: hostPlayer, mode });
+  const tabs = [host];
+  for (const player of joiners) tabs.push(await server.playerInLobby(gameCode, { player }));
+  if (players.length < 4) await host.startGame();
+  return tabs as { [Index in keyof Players]: Connection };
+};
+
+/** The Host wins a Classic Game in its first Turn, bringing every Token Home, Rolling only 6s and 2s. */
+const hostBringsEveryTokenHome = async (host: Connection) => {
+  for (const token of [0, 1, 2, 3]) {
+    for (let roll = 0; roll < tokenJourney.length; roll++) {
+      await host.roll();
+      await host.move(token);
+    }
+  }
+};
+
+const everyTokenHome = [0, 1, 2, 3].flatMap(() => tokenJourney);
+
+/** Reads the Games sent to the tab until one tells it what it earned, and returns that. */
+const earningsSentTo = async (tab: Connection): Promise<Earnings> => {
+  for (;;) {
+    const message = await tab.nextMessage();
+    if (message.event === "game" && message.game.earnings) return message.game.earnings;
+  }
+};
+
+/** The earnings in every Game sent to the tab, read or not, in the order they arrived. */
+const allEarningsSentTo = (tab: Connection) => {
+  return tab.received().flatMap((json) => {
+    const [event, game] = JSON.parse(json) as [string, { earnings?: Earnings | null }];
+    return event === "game" ? [game.earnings] : [];
+  });
+};
+
+describe("a Classic Game won between Accounts and a Guest", () => {
+  it("tells each Account what it earned by its Standing, after the cap, and nobody else's", async () => {
+    await scriptRolls(...everyTokenHome);
+    const luna = signedIn("Luna Lovegood");
+    const ginny = signedIn("Ginny Weasley");
+    const neville = server.createPlayer();
+    const [host, guest, joiner] = await gameInPlay("classic", [luna.player, neville, ginny.player]);
+
+    await hostBringsEveryTokenHome(host);
+
+    expect(await earningsSentTo(host)).toEqual({ coins: 30, xp: 120, coinsHeldBack: 0, coinCapLeft: 20 });
+    // Neville and Ginny tie for 2nd of 3, with no Token Home, and each is paid for 2nd.
+    expect(await earningsSentTo(joiner)).toEqual({ coins: 10, xp: 60, coinsHeldBack: 0, coinCapLeft: 40 });
+    expect(allEarningsSentTo(guest).every((earnings) => earnings === null)).toBe(true);
+    expect(allEarningsSentTo(host).filter(Boolean)).toHaveLength(1);
+  });
+});
+
+describe("the ledger", () => {
+  it("records the Sign-up bonus, then each Game's pay, with the Game and whether it was against humans", async () => {
+    await scriptRolls(...everyTokenHome);
+    const luna = signedIn("Luna Lovegood");
+    const [host] = await gameInPlay("classic", [luna.player, server.createPlayer()]);
+    await hostBringsEveryTokenHome(host);
+    await earningsSentTo(host);
+
+    const [result] = await server.gameResults();
+    expect(await server.ledger(luna.accountId)).toEqual([
+      { coins: 100, xp: 10, source: "signUpBonus", gameId: null, againstHumans: null, at: morning },
+      { coins: 20, xp: 100, source: "game", gameId: result?.gameId, againstHumans: true, at: morning },
+    ]);
+  });
+});
+
+describe("the Sign-up bonus", () => {
+  it("is given the first time Ludo sees an Account, once, from the config", async () => {
+    const luna = signedIn("Luna Lovegood");
+    await server.playerWithNoGame(luna.player);
+    await server.playerWithNoGame(luna.player);
+    const otherBrowser = server.createPlayer();
+    otherBrowser.signIn({ accountId: luna.accountId, name: "Luna Lovegood" });
+    await server.playerWithNoGame(otherBrowser);
+
+    expect(await server.ledger(luna.accountId)).toEqual([
+      { coins: 100, xp: 10, source: "signUpBonus", gameId: null, againstHumans: null, at: morning },
+    ]);
+  });
+
+  it("is outside the Coin cap", async () => {
+    await scriptRolls(...everyTokenHome);
+    const [host] = await gameInPlay("classic", [signedIn("Luna Lovegood").player, server.createPlayer()]);
+
+    await hostBringsEveryTokenHome(host);
+
+    expect(await earningsSentTo(host)).toMatchObject({ coins: 20, coinCapLeft: 30 });
+  });
+});
+
+describe("a Game against AI Players", () => {
+  /** A Classic Game the signed-in Host wins in its first Turn, against an AI Player and, if `withGuest`, a Guest. */
+  const wonAgainstAnAi = async ({ withGuest = false } = {}) => {
+    await scriptRolls(...everyTokenHome);
+    const luna = signedIn("Luna Lovegood");
+    const { host, gameCode } = await server.hostInLobby({ player: luna.player });
+    const ai = await server.connectAi();
+    await ai.joinGame(gameCode);
+    if (withGuest) await server.playerInLobby(gameCode);
+    await host.startGame();
+    await hostBringsEveryTokenHome(host);
+    return { host, lunaId: luna.accountId };
+  };
+
+  it("pays no Coins, and the config's fraction of the XP, when every opponent is one", async () => {
+    const { host, lunaId } = await wonAgainstAnAi();
+
+    expect(await earningsSentTo(host)).toEqual({ coins: 0, xp: 50, coinsHeldBack: 0, coinCapLeft: 50 });
+    expect(await server.ledger(lunaId)).toMatchObject([{}, { coins: 0, xp: 50, againstHumans: false }]);
+  });
+
+  it("pays no Coins when the only other Player who joined through the web app is the same Account", async () => {
+    await scriptRolls(...everyTokenHome);
+    const luna = signedIn("Luna Lovegood");
+    const otherBrowser = server.createPlayer();
+    otherBrowser.signIn({ accountId: luna.accountId, name: "Luna Lovegood" });
+    const { host, gameCode } = await server.hostInLobby({ player: luna.player });
+    await (await server.connectAi()).joinGame(gameCode);
+    await server.playerInLobby(gameCode, { player: otherBrowser });
+    await host.startGame();
+
+    await hostBringsEveryTokenHome(host);
+
+    // Paid once, for the better Standing of its two Seats, as if against AI Players only: 1st of 3, at half the XP.
+    expect(await earningsSentTo(host)).toEqual({ coins: 0, xp: 60, coinsHeldBack: 0, coinCapLeft: 50 });
+    expect(await server.ledger(luna.accountId)).toMatchObject([{}, { coins: 0, xp: 60, againstHumans: false }]);
+  });
+
+  it("pays in full with a Guest who joined through the web app among the opponents", async () => {
+    const { host, lunaId } = await wonAgainstAnAi({ withGuest: true });
+
+    expect(await earningsSentTo(host)).toEqual({ coins: 30, xp: 120, coinsHeldBack: 0, coinCapLeft: 20 });
+    expect(await server.ledger(lunaId)).toMatchObject([{}, { coins: 30, xp: 120, againstHumans: true }]);
+  });
+});
+
+describe("a One Kill Win Game", () => {
+  it("pays only the winner Coins, and the other Player who finished the base XP", async () => {
+    // The Host takes a Token from Cell 0 to 24 on four 6s, then to 25 on a 1, passing the Turn. Ginny's 1 takes a
+    // Token from Cell 26 to 27, passing it back. The Host's 2 then Captures it, winning.
+    await scriptRolls(6, 6, 6, 6, 1, 1, 2);
+    const [host, joiner] = await gameInPlay("oneKillWin", [signedIn("Luna").player, signedIn("Ginny").player]);
+    for (let moves = 0; moves < 5; moves++) {
+      await host.roll();
+      await host.move(0);
+    }
+    await joiner.roll();
+    await joiner.move(0);
+    await host.roll();
+    await host.move(0);
+
+    expect(await earningsSentTo(host)).toEqual({ coins: 15, xp: 60, coinsHeldBack: 0, coinCapLeft: 35 });
+    expect(await earningsSentTo(joiner)).toEqual({ coins: 0, xp: 20, coinsHeldBack: 0, coinCapLeft: 50 });
+  });
+});
+
+describe("a Game won by forfeit", () => {
+  it("pays no one when it ends before the config's minimum number of Turns", async () => {
+    const luna = signedIn("Luna Lovegood");
+    const [host, joiner] = await gameInPlay("classic", [luna.player, signedIn("Ginny Weasley").player]);
+
+    await joiner.leaveGame();
+
+    expect(await earningsSentTo(host)).toEqual({ coins: 0, xp: 0, coinsHeldBack: 0, coinCapLeft: 50 });
+    expect(await server.ledger(luna.accountId)).toMatchObject([{ source: "signUpBonus" }]);
+  });
+
+  it("pays the winner from the minimum number of Turns on, and the Player who Left nothing", async () => {
+    // The Host Rolls a 1, which no Token can Move by, passing the Turn to Ginny, who Leaves in the 2nd Turn.
+    await scriptRolls(1);
+    const ginny = signedIn("Ginny Weasley");
+    const [host, joiner] = await gameInPlay("classic", [signedIn("Luna Lovegood").player, ginny.player]);
+    await host.roll();
+
+    await joiner.leaveGame();
+
+    expect(await earningsSentTo(host)).toEqual({ coins: 20, xp: 100, coinsHeldBack: 0, coinCapLeft: 30 });
+    expect(await server.ledger(ginny.accountId)).toMatchObject([{ source: "signUpBonus" }]);
+    expect(allEarningsSentTo(joiner).every((earnings) => earnings === null)).toBe(true);
+  });
+});
+
+describe("the Coin cap", () => {
+  /** The signed-in Host wins a Classic Game against a Guest in its first Turn, and returns what they earned. */
+  const hostWins = async (luna: Player) => {
+    const [host] = await gameInPlay("classic", [luna, server.createPlayer()]);
+    await hostBringsEveryTokenHome(host);
+    return earningsSentTo(host);
+  };
+
+  it("stops the Coins earned from Games in a day, but not the XP, until it resets at 00:00 IST", async () => {
+    // Four Games, each with its Game code, its first Player, then its Rolls.
+    const oneGame = [42, 0, ...everyTokenHome.map((roll) => roll - 1)];
+    server = await server.restartWithRandomNumbers(...oneGame, ...oneGame, ...oneGame, ...oneGame);
+    const luna = signedIn("Luna Lovegood").player;
+
+    expect(await hostWins(luna)).toEqual({ coins: 20, xp: 100, coinsHeldBack: 0, coinCapLeft: 30 });
+    expect(await hostWins(luna)).toEqual({ coins: 20, xp: 100, coinsHeldBack: 0, coinCapLeft: 10 });
+    // 23:59 IST.
+    time = "2026-11-30T18:29:59.999Z";
+    expect(await hostWins(luna)).toEqual({ coins: 10, xp: 100, coinsHeldBack: 10, coinCapLeft: 0 });
+    // 00:00 IST the next day.
+    time = "2026-11-30T18:30:00.000Z";
+    expect(await hostWins(luna)).toEqual({ coins: 20, xp: 100, coinsHeldBack: 0, coinCapLeft: 30 });
+  });
+});
+
+describe("pay that takes a while", () => {
+  it("isn't sent to a Player who has gone on to another Game by the time it's recorded", async () => {
+    const accounts = createMemoryAccountStore();
+    let recordPay = () => {};
+    const payRecorded = new Promise<void>((resolve) => {
+      recordPay = resolve;
+    });
+    const slowAccounts: AccountStore = {
+      ...accounts,
+      payForGame: async (...args) => {
+        await payRecorded;
+        return accounts.payForGame(...args);
+      },
+    };
+    await server.close();
+    server = await startServer({ economy, now: () => new Date(time), accounts: slowAccounts });
+    const luna = signedIn("Luna Lovegood").player;
+    const [host, joiner] = await gameInPlay("classic", [luna, signedIn("Ginny Weasley").player]);
+    await joiner.leaveGame();
+    const { host: newHost } = await server.hostInLobby({ player: luna });
+
+    recordPay();
+    // Long enough for the pay to be recorded, and any Game to be sent.
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    const sent = [...allEarningsSentTo(host), ...allEarningsSentTo(newHost)];
+    expect(sent.every((earnings) => earnings === null)).toBe(true);
+  });
+});
+
+describe("an Account that can't be paid", () => {
+  it("is logged, and the other Accounts in the Game are still paid", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const accounts = createMemoryAccountStore();
+    const unpaid = new Set<string>();
+    // As when the database fails partway.
+    const failingAccounts: AccountStore = {
+      ...accounts,
+      payForGame: async (...args) => {
+        if (unpaid.has(args[0].accountId)) throw new Error("Connection terminated unexpectedly");
+        return accounts.payForGame(...args);
+      },
+    };
+    await server.close();
+    server = await startServer({
+      economy,
+      now: () => new Date(time),
+      accounts: failingAccounts,
+      // The Game code, then the first Player, then each Roll.
+      randomInt: scripted(42, 0, ...everyTokenHome.map((roll) => roll - 1)),
+    });
+    const luna = signedIn("Luna Lovegood");
+    unpaid.add(luna.accountId);
+    const [host, joiner] = await gameInPlay("classic", [luna.player, signedIn("Ginny Weasley").player]);
+
+    await hostBringsEveryTokenHome(host);
+
+    expect(await earningsSentTo(joiner)).toEqual({ coins: 5, xp: 40, coinsHeldBack: 0, coinCapLeft: 45 });
+    expect(logged).toHaveBeenCalledWith(
+      `Account ${luna.accountId} couldn't be paid for Game ${(await server.gameResults())[0]?.gameId}:`,
+      "Connection terminated unexpectedly",
+    );
+    expect(allEarningsSentTo(host).every((earnings) => earnings === null)).toBe(true);
+  });
+});
+
+/** Random numbers scripted to be these in turn, then 0. */
+const scripted = (...numbers: number[]) => () => numbers.shift() ?? 0;

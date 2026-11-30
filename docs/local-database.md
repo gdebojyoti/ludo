@@ -1,6 +1,6 @@
 # A local database
 
-Ludo's server keeps each finished Game's result, and the Accounts it has seen with their settings, in Postgres, in its own `ludo` schema (ADR-0013), and checks each Player's Session there, in `accounts`' tables (ADR-0014). Live Games stay in memory (ADR-0004). Locally, the server and its tests use the same Postgres on your machine that `accounts` uses, never production.
+Ludo's server keeps each finished Game's result, and the Accounts it has seen with their settings and their ledgers of Coins and XP, in Postgres, in its own `ludo` schema (ADR-0013), and checks each Player's Session there, in `accounts`' tables (ADR-0014). Live Games stay in memory (ADR-0004). Locally, the server and its tests use the same Postgres on your machine that `accounts` uses, never production.
 
 You need two things on it:
 

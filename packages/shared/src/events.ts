@@ -41,6 +41,22 @@ export interface GameSnapshot {
   players: SnapshotPlayer[];
   /** The Board, once the Game has started; null in the Lobby. */
   board: SnapshotBoard | null;
+  /**
+   * What the viewer's Account earned from the Game, once it's won and the server has paid it, which it sends in a
+   * snapshot after the one that ends the Game. Null until then, and always for a Guest or an AI Player. Never anyone
+   * else's.
+   */
+  earnings: Earnings | null;
+}
+
+/** What an Account earned from a won Game, after the Coin cap. */
+export interface Earnings {
+  coins: number;
+  xp: number;
+  /** The Coins the Game would have paid that the Coin cap held back. */
+  coinsHeldBack: number;
+  /** How many more Coins the Account can earn from Games today, before the Coin cap resets. */
+  coinCapLeft: number;
 }
 
 /** The Board as one Player sees it. */

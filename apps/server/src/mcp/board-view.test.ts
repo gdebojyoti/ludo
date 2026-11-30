@@ -30,6 +30,7 @@ const aiRolled = (roll: number, aiTokens: TokenPosition[], ginnysTokens: TokenPo
       extraRoll: false,
       winner: null,
     },
+    earnings: null,
   };
   return boardView(game);
 };

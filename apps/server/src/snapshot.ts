@@ -25,6 +25,7 @@ export const toSnapshot = (game: Game, playerId: string, isAway: IsAway): GameSn
     isHost: game.hostId === playerId,
     players: game.players.map((player) => toSnapshotPlayer(game, player, isAway)),
     board: game.board && toSnapshotBoard(game, game.board, playerId, isAway),
+    earnings: game.players.find((player) => player.playerId === playerId)?.earnings ?? null,
   };
 };
 
