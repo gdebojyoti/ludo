@@ -42,12 +42,21 @@ export interface GameSnapshot {
   /** The Board, once the Game has started; null in the Lobby. */
   board: SnapshotBoard | null;
   /**
-   * What the viewer's Account earned from the Game, once it's won and the server has paid it, which it sends in a
-   * snapshot after the one that ends the Game. Null until then, and always for a Guest or an AI Player. Never anyone
-   * else's.
+   * What the viewer's Account earned from the Game, once it's won. Null for a Guest or an AI Player, and before the Game
+   * is won. Never anyone else's.
    */
-  earnings: Earnings | null;
+  earnings: EarningsSnapshot | null;
 }
+
+/**
+ * What an Account earned from a won Game, as its Player sees it. The snapshot that ends the Game says it's being worked
+ * out, and a later one what it was, or that it couldn't be worked out, such as while the database is down. A Player who
+ * has gone on to another Game by then isn't sent the later one.
+ */
+export type EarningsSnapshot =
+  | { state: "calculating" }
+  | ({ state: "paid" } & Earnings)
+  | { state: "failed" };
 
 /** What an Account earned from a won Game, after the Coin cap. */
 export interface Earnings {

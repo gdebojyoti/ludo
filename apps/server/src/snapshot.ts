@@ -2,6 +2,7 @@
 import {
   legalMoves,
   standings,
+  type EarningsSnapshot,
   type GameSnapshot,
   type SnapshotBoard,
   type SnapshotPlayer,
@@ -25,8 +26,17 @@ export const toSnapshot = (game: Game, playerId: string, isAway: IsAway): GameSn
     isHost: game.hostId === playerId,
     players: game.players.map((player) => toSnapshotPlayer(game, player, isAway)),
     board: game.board && toSnapshotBoard(game, game.board, playerId, isAway),
-    earnings: game.players.find((player) => player.playerId === playerId)?.earnings ?? null,
+    earnings: toSnapshotEarnings(game, game.players.find((player) => player.playerId === playerId)),
   };
+};
+
+/**
+ * What the Player's Account earned from the Game, being worked out from the moment it's won until the server has paid
+ * it. None for a Guest or an AI Player, or before the Game is won.
+ */
+const toSnapshotEarnings = (game: Game, player: GamePlayer | undefined): EarningsSnapshot | null => {
+  if (game.state !== "won" || !player || player.accountId === null) return null;
+  return player.earnings ?? { state: "calculating" };
 };
 
 /** One of the Game's Players, as every Player sees them. */

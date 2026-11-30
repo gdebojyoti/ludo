@@ -3,6 +3,7 @@ export type {
   Acknowledgement,
   ClientToServerEvents,
   Earnings,
+  EarningsSnapshot,
   GameSnapshot,
   GameState,
   Move,

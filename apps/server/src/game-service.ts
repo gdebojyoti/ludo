@@ -23,7 +23,6 @@ import {
   tokensHome,
   wonByMove,
   type EconomyConfig,
-  type Earnings,
   type GameMode,
   type RejectionReason,
   type Seat,
@@ -33,7 +32,15 @@ import {
 import type { AccountStore } from "./account-store.js";
 import type { GameNotifier } from "./game-notifier.js";
 import { toGameResult, type GameResult, type GameResultStore, type PlayerResult } from "./game-results.js";
-import type { Game, GameBoard, GamePlayer, GameSeat, GameStore, JoinedVia } from "./game-store.js";
+import type {
+  Game,
+  GameBoard,
+  GamePlayer,
+  GameSeat,
+  GameStore,
+  JoinedVia,
+  WorkedOutEarnings,
+} from "./game-store.js";
 import type { PlayerAccount } from "./identity.js";
 
 export type CommandResult = { ok: true; game: Game } | { ok: false; reason: RejectionReason };
@@ -97,7 +104,7 @@ export const createGameService = (
    * Pays each Account in the won Game what it earned (ADR-0012), then sends each of its Players still on the Game what
    * their Account earned, without waiting, as for its result. Guests and AI Players earn nothing, and nor does a Player
    * who Left. An Account has one Seat in a Game (see `joinGame` and `signIn`), so it's paid once. An Account that can't
-   * be paid is logged, and the others are still paid.
+   * be paid is logged and told so, and the others are still paid.
    */
   const payAccounts = (game: Game, result: GameResult) => {
     const payable = result.players.filter((player): player is PlayerResult & { accountId: string } => {
@@ -106,7 +113,7 @@ export const createGameService = (
     const endedByForfeit = result.players.filter((player) => !player.left).length === 1;
     const endedAt = new Date(result.endedAt);
     const cap = { coins: economy.dailyCoinCap, since: dayStartedAt(endedAt, economy.dailyReset) };
-    const pay = async (player: PlayerResult & { accountId: string }) => {
+    const pay = async (player: PlayerResult & { accountId: string }): Promise<[string, WorkedOutEarnings]> => {
       const { accountId } = player;
       const againstHumans = result.players.some((other) => other.seat !== player.seat && other.joinedVia === "webApp");
       const prize = payout({
@@ -123,15 +130,15 @@ export const createGameService = (
       const { gameId } = result;
       try {
         const earnings = await accounts.payForGame({ accountId, gameId, againstHumans, ...prize, at: endedAt }, cap);
-        return [[accountId, earnings] as const];
+        return [accountId, { state: "paid", ...earnings }];
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
         console.error(`Account ${accountId} couldn't be paid for Game ${gameId}:`, reason);
-        return [];
+        return [accountId, { state: "failed" }];
       }
     };
     Promise.all(payable.map(pay))
-      .then((paid) => showEarnings(game, new Map(paid.flat())))
+      .then((paid) => showEarnings(game, new Map(paid)))
       .catch((error: unknown) => {
         const reason = error instanceof Error ? error.message : String(error);
         console.error(`What the Accounts in Game ${game.id} earned couldn't be sent:`, reason);
@@ -139,10 +146,11 @@ export const createGameService = (
   };
 
   /**
-   * Saves the won Game with what each Account in it earned, and sends it to each of their Players whose newest Game it
-   * still is. One who has since gone on to another Game isn't sent it, as it would take the place of that one.
+   * Saves the won Game with what each Account in it earned, or that it couldn't be worked out, and sends it to each of
+   * their Players whose newest Game it still is. One who has since gone on to another Game isn't sent it, as it would
+   * take the place of that one.
    */
-  const showEarnings = oneAtATime(async (game: Game, paid: Map<string, Earnings>) => {
+  const showEarnings = oneAtATime(async (game: Game, paid: Map<string, WorkedOutEarnings>) => {
     if (paid.size === 0) return;
     const players = game.players.map((player) => {
       const earnings = player.accountId === null ? undefined : paid.get(player.accountId);

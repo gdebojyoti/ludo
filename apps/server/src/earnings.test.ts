@@ -1,4 +1,4 @@
-import type { EconomyConfig, Earnings, GameMode } from "@ludo/shared";
+import type { EarningsSnapshot, EconomyConfig, GameMode, GameSnapshot } from "@ludo/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createMemoryAccountStore, type AccountStore } from "./account-store.js";
@@ -86,19 +86,30 @@ const hostBringsEveryTokenHome = async (host: Connection) => {
 
 const everyTokenHome = [0, 1, 2, 3].flatMap(() => tokenJourney);
 
-/** Reads the Games sent to the tab until one tells it what it earned, and returns that. */
-const earningsSentTo = async (tab: Connection): Promise<Earnings> => {
+/**
+ * Reads the Games sent to the tab until one tells it what it earned, or that it couldn't be worked out, and returns that.
+ */
+const earningsSentTo = async (tab: Connection): Promise<EarningsSnapshot> => {
   for (;;) {
     const message = await tab.nextMessage();
-    if (message.event === "game" && message.game.earnings) return message.game.earnings;
+    const earnings = message.event === "game" ? message.game.earnings : null;
+    if (earnings && earnings.state !== "calculating") return earnings;
   }
 };
 
-/** The earnings in every Game sent to the tab, read or not, in the order they arrived. */
+/** What the tab was told it earned, or that it couldn't be worked out, in every Game sent to it, read or not. */
 const allEarningsSentTo = (tab: Connection) => {
   return tab.received().flatMap((json) => {
-    const [event, game] = JSON.parse(json) as [string, { earnings?: Earnings | null }];
-    return event === "game" ? [game.earnings] : [];
+    const [event, game] = JSON.parse(json) as [string, { earnings?: EarningsSnapshot | null }];
+    return event === "game" && game.earnings && game.earnings.state !== "calculating" ? [game.earnings] : [];
+  });
+};
+
+/** Every state of the earnings in every Game sent to the tab, read or not, null for none. */
+const earningsStatesSentTo = (tab: Connection) => {
+  return tab.received().flatMap((json) => {
+    const [event, game] = JSON.parse(json) as [string, { earnings?: EarningsSnapshot | null }];
+    return event === "game" ? [game.earnings?.state ?? null] : [];
   });
 };
 
@@ -112,11 +123,26 @@ describe("a Classic Game won between Accounts and a Guest", () => {
 
     await hostBringsEveryTokenHome(host);
 
-    expect(await earningsSentTo(host)).toEqual({ coins: 30, xp: 120, coinsHeldBack: 0, coinCapLeft: 20 });
+    expect(await earningsSentTo(host)).toEqual({ state: "paid", coins: 30, xp: 120, coinsHeldBack: 0, coinCapLeft: 20 });
     // Neville and Ginny tie for 2nd of 3, with no Token Home, and each is paid for 2nd.
-    expect(await earningsSentTo(joiner)).toEqual({ coins: 10, xp: 60, coinsHeldBack: 0, coinCapLeft: 40 });
-    expect(allEarningsSentTo(guest).every((earnings) => earnings === null)).toBe(true);
-    expect(allEarningsSentTo(host).filter(Boolean)).toHaveLength(1);
+    expect(await earningsSentTo(joiner)).toEqual({ state: "paid", coins: 10, xp: 60, coinsHeldBack: 0, coinCapLeft: 40 });
+    expect(earningsStatesSentTo(guest).every((state) => state === null)).toBe(true);
+    expect(allEarningsSentTo(host)).toHaveLength(1);
+  });
+
+  it("tells each Account, as the Game is won, that its earnings are being worked out", async () => {
+    await scriptRolls(...everyTokenHome);
+    const [host, guest] = await gameInPlay("classic", [signedIn("Luna Lovegood").player, server.createPlayer()]);
+
+    await hostBringsEveryTokenHome(host);
+    await earningsSentTo(host);
+
+    const won = (tab: Connection) => tab.received().map((json) => JSON.parse(json) as [string, GameSnapshot])
+      .filter(([event, game]) => event === "game" && game.state === "won");
+    expect(won(host).map(([, game]) => game.earnings?.state)).toEqual(["calculating", "paid"]);
+    let sentToGuest = await guest.nextMessage();
+    while (sentToGuest.event !== "game" || sentToGuest.game.state !== "won") sentToGuest = await guest.nextMessage();
+    expect(sentToGuest.game.earnings).toBeNull();
   });
 });
 
@@ -134,7 +160,7 @@ describe("the Token Home bonus, in Classic", () => {
     await hostBringsEveryTokenHome(host);
 
     // The winner's prize, 20 Coins and 100 XP, and 4 Coins and 8 XP for their 4 Tokens Home.
-    expect(await earningsSentTo(host)).toEqual({ coins: 24, xp: 108, coinsHeldBack: 0, coinCapLeft: 26 });
+    expect(await earningsSentTo(host)).toEqual({ state: "paid", coins: 24, xp: 108, coinsHeldBack: 0, coinCapLeft: 26 });
   });
 });
 
@@ -195,14 +221,14 @@ describe("a Game against AI Players", () => {
   it("pays no Coins, and the config's fraction of the XP, when every opponent is one", async () => {
     const { host, lunaId } = await wonAgainstAnAi();
 
-    expect(await earningsSentTo(host)).toEqual({ coins: 0, xp: 50, coinsHeldBack: 0, coinCapLeft: 50 });
+    expect(await earningsSentTo(host)).toEqual({ state: "paid", coins: 0, xp: 50, coinsHeldBack: 0, coinCapLeft: 50 });
     expect(await server.ledger(lunaId)).toMatchObject([{}, { coins: 0, xp: 50, againstHumans: false }]);
   });
 
   it("pays in full with a Guest who joined through the web app among the opponents", async () => {
     const { host, lunaId } = await wonAgainstAnAi({ withGuest: true });
 
-    expect(await earningsSentTo(host)).toEqual({ coins: 30, xp: 120, coinsHeldBack: 0, coinCapLeft: 20 });
+    expect(await earningsSentTo(host)).toEqual({ state: "paid", coins: 30, xp: 120, coinsHeldBack: 0, coinCapLeft: 20 });
     expect(await server.ledger(lunaId)).toMatchObject([{}, { coins: 30, xp: 120, againstHumans: true }]);
   });
 });
@@ -222,8 +248,8 @@ describe("a One Kill Win Game", () => {
     await host.roll();
     await host.move(0);
 
-    expect(await earningsSentTo(host)).toEqual({ coins: 15, xp: 60, coinsHeldBack: 0, coinCapLeft: 35 });
-    expect(await earningsSentTo(joiner)).toEqual({ coins: 0, xp: 20, coinsHeldBack: 0, coinCapLeft: 50 });
+    expect(await earningsSentTo(host)).toEqual({ state: "paid", coins: 15, xp: 60, coinsHeldBack: 0, coinCapLeft: 35 });
+    expect(await earningsSentTo(joiner)).toEqual({ state: "paid", coins: 0, xp: 20, coinsHeldBack: 0, coinCapLeft: 50 });
   });
 });
 
@@ -234,7 +260,7 @@ describe("a Game won by forfeit", () => {
 
     await joiner.leaveGame();
 
-    expect(await earningsSentTo(host)).toEqual({ coins: 0, xp: 0, coinsHeldBack: 0, coinCapLeft: 50 });
+    expect(await earningsSentTo(host)).toEqual({ state: "paid", coins: 0, xp: 0, coinsHeldBack: 0, coinCapLeft: 50 });
     expect(await server.ledger(luna.accountId)).toMatchObject([{ source: "signUpBonus" }]);
   });
 
@@ -247,9 +273,9 @@ describe("a Game won by forfeit", () => {
 
     await joiner.leaveGame();
 
-    expect(await earningsSentTo(host)).toEqual({ coins: 20, xp: 100, coinsHeldBack: 0, coinCapLeft: 30 });
+    expect(await earningsSentTo(host)).toEqual({ state: "paid", coins: 20, xp: 100, coinsHeldBack: 0, coinCapLeft: 30 });
     expect(await server.ledger(ginny.accountId)).toMatchObject([{ source: "signUpBonus" }]);
-    expect(allEarningsSentTo(joiner).every((earnings) => earnings === null)).toBe(true);
+    expect(earningsStatesSentTo(joiner).every((state) => state === null)).toBe(true);
   });
 });
 
@@ -267,14 +293,14 @@ describe("the Coin cap", () => {
     server = await server.restartWithRandomNumbers(...oneGame, ...oneGame, ...oneGame, ...oneGame);
     const luna = signedIn("Luna Lovegood").player;
 
-    expect(await hostWins(luna)).toEqual({ coins: 20, xp: 100, coinsHeldBack: 0, coinCapLeft: 30 });
-    expect(await hostWins(luna)).toEqual({ coins: 20, xp: 100, coinsHeldBack: 0, coinCapLeft: 10 });
+    expect(await hostWins(luna)).toEqual({ state: "paid", coins: 20, xp: 100, coinsHeldBack: 0, coinCapLeft: 30 });
+    expect(await hostWins(luna)).toEqual({ state: "paid", coins: 20, xp: 100, coinsHeldBack: 0, coinCapLeft: 10 });
     // 23:59 IST.
     time = "2026-11-30T18:29:59.999Z";
-    expect(await hostWins(luna)).toEqual({ coins: 10, xp: 100, coinsHeldBack: 10, coinCapLeft: 0 });
+    expect(await hostWins(luna)).toEqual({ state: "paid", coins: 10, xp: 100, coinsHeldBack: 10, coinCapLeft: 0 });
     // 00:00 IST the next day.
     time = "2026-11-30T18:30:00.000Z";
-    expect(await hostWins(luna)).toEqual({ coins: 20, xp: 100, coinsHeldBack: 0, coinCapLeft: 30 });
+    expect(await hostWins(luna)).toEqual({ state: "paid", coins: 20, xp: 100, coinsHeldBack: 0, coinCapLeft: 30 });
   });
 });
 
@@ -304,12 +330,12 @@ describe("pay that takes a while", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
 
     const sent = [...allEarningsSentTo(host), ...allEarningsSentTo(newHost)];
-    expect(sent.every((earnings) => earnings === null)).toBe(true);
+    expect(sent).toEqual([]);
   });
 });
 
 describe("an Account that can't be paid", () => {
-  it("is logged, and the other Accounts in the Game are still paid", async () => {
+  it("is told it couldn't be worked out, which is logged, and the other Accounts in the Game are still paid", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     const accounts = createMemoryAccountStore();
     const unpaid = new Set<string>();
@@ -335,12 +361,12 @@ describe("an Account that can't be paid", () => {
 
     await hostBringsEveryTokenHome(host);
 
-    expect(await earningsSentTo(joiner)).toEqual({ coins: 5, xp: 40, coinsHeldBack: 0, coinCapLeft: 45 });
+    expect(await earningsSentTo(joiner)).toEqual({ state: "paid", coins: 5, xp: 40, coinsHeldBack: 0, coinCapLeft: 45 });
     expect(logged).toHaveBeenCalledWith(
       `Account ${luna.accountId} couldn't be paid for Game ${(await server.gameResults())[0]?.gameId}:`,
       "Connection terminated unexpectedly",
     );
-    expect(allEarningsSentTo(host).every((earnings) => earnings === null)).toBe(true);
+    expect(await earningsSentTo(host)).toEqual({ state: "failed" });
   });
 });
 
