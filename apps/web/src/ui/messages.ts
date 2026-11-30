@@ -26,6 +26,22 @@ const plural = (count: number, one: string, many: string) => {
 /** A place, up to 10th, as text: "1st", "2nd", "3rd", "4th". */
 const ordinal = (place: number) => `${place}${({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[place] ?? "th"}`;
 
+/** A fraction as a share of something: "half", "a quarter", or "30%". */
+const share = (fraction: number) => {
+  const named: Record<number, string> = { 0.25: "a quarter of", 0.5: "half", 0.75: "three quarters of" };
+  return named[fraction] ?? `${Math.round(fraction * 100)}% of`;
+};
+
+/**
+ * When the Coin cap resets, in the Player's own time: "12 AM tomorrow", or "9:30 PM today", with the minutes only
+ * when there are some.
+ */
+export const resetTime = (resetsAt: Date, now: Date) => {
+  const minutes = resetsAt.getMinutes() === 0 ? undefined : "2-digit";
+  const time = resetsAt.toLocaleTimeString("en-US", { hour: "numeric", minute: minutes });
+  return `${time} ${resetsAt.toDateString() === now.toDateString() ? "today" : "tomorrow"}`;
+};
+
 /** A Player as text names them, and whether they're the one reading it. */
 interface NamedPlayer {
   playerName: string;
@@ -294,10 +310,42 @@ export const resultMessages = {
   // it can be two, of different Seats.
   capture: (winner: NamedPlayer, captured: NamedPlayer[]) =>
     `${winner.isOwn ? "You" : firstName(winner.playerName)} captured ${list(captured.map(tokenOf))}.`,
-  tokensHomeHeading: "Tokens home at the end",
-  tokensHome: (count: number) => `${count} of ${classicRules.tokensPerSeat} tokens home`,
+  standingsHeading: "Standings",
   // A Player's Standing. Players who tied show the same one.
   standing: (standing: number) => ordinal(standing),
+  // The line under a Player's name in the Standings, after "You" for the viewer.
+  guest: "Guest",
+  aiPlayer: "AI player",
+  // What the viewer earned, or a Guest would have.
+  youEarned: "You earned",
+  youWouldHaveEarned: "You'd have earned",
+  place: (standing: number) => `${ordinal(standing)} place`,
+  coinsEarned: (coins: number) => `+${coins.toLocaleString("en")}`,
+  coinsLabel: "coins",
+  xpEarned: (xp: number) => `+${xp.toLocaleString("en")} XP`,
+  nothingEarned: "No coins or XP this time",
+  calculating: "Working out your coins and XP…",
+  failed: "Your coins and XP couldn't be worked out this time.",
+  // Why the viewer earned less than their Standing pays against people. `resetsAt` is when the Coin cap resets, from
+  // `resetTime`.
+  heldBack: (coins: number, resetsAt: string) =>
+    `You've reached today's coin cap, so ${plural(coins, "coin", "coins")} ` +
+    `${coins === 1 ? "was" : "were"} held back. You can earn coins again from ${resetsAt}. XP isn't capped.`,
+  onlyAiOpponents: (xpFraction: number) =>
+    `Games against only AI players pay no coins and ${share(xpFraction)} the XP. ` +
+    "Play with at least one other person to earn coins.",
+  endedEarly: "This game ended too early, when everyone else left, so it doesn't pay anyone.",
+  oneKillWinNotWinner: "In One Kill Win, only the winner earns coins. Everyone who finishes still earns XP.",
+  // The viewer's Level, and how far they are towards the next.
+  levelUp: (level: number) => `You reached level ${level}`,
+  levelChip: (level: number) => `Lv ${level}`,
+  level: (level: number) => `Level ${level}`,
+  levelXp: (xp: number, xpForNextLevel: number) => `${xp} / ${xpForNextLevel} XP`,
+  levelXpLabel: (xp: number, xpForNextLevel: number, level: number) =>
+    `${xp} of ${xpForNextLevel} XP towards level ${level + 1}`,
+  // A Guest's offer to create an Account and claim the Game.
+  claim: "Sign in now to keep this game's coins and XP.",
+  claimFinePrint: "Only when you create a new account, and only from this screen.",
   backToStart: "Back to start",
   cancelledSubtitle: "Lobby",
   cancelledTitle: "Cancelled",

@@ -69,7 +69,15 @@ export default function Ludo() {
       );
     }
     if (game?.state === "won" && game.board && game.board === playedOutBoard) {
-      return <ResultScreen mode={game.mode} board={game.board} onBackToStart={backToStart} />;
+      return (
+        <ResultScreen
+          mode={game.mode}
+          board={game.board}
+          earnings={game.earnings}
+          payout={game.payout}
+          onBackToStart={backToStart}
+        />
+      );
     }
     if (game?.board) {
       return (
