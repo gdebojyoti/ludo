@@ -334,16 +334,22 @@ describe("pay that takes a while", () => {
   });
 });
 
-describe("an Account that can't be paid", () => {
-  it("is told it couldn't be worked out, which is logged, and the other Accounts in the Game are still paid", async () => {
-    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+describe("an Account's pay that fails", () => {
+  /**
+   * Restarts the server with an Account store whose pay fails, as when a database connection drops, for the Account
+   * with the ID in `failing`, as many times in a row as it says, then works. Its tries are counted in `tries`.
+   */
+  const withFailingPay = async () => {
     const accounts = createMemoryAccountStore();
-    const unpaid = new Set<string>();
-    // As when the database fails partway.
+    const failing = { accountId: "", times: 0 };
+    const tries = { count: 0 };
     const failingAccounts: AccountStore = {
       ...accounts,
       payForGame: async (...args) => {
-        if (unpaid.has(args[0].accountId)) throw new Error("Connection terminated unexpectedly");
+        if (args[0].accountId === failing.accountId) {
+          tries.count++;
+          if (tries.count <= failing.times) throw new Error("Connection terminated unexpectedly");
+        }
         return accounts.payForGame(...args);
       },
     };
@@ -355,18 +361,40 @@ describe("an Account that can't be paid", () => {
       // The Game code, then the first Player, then each Roll.
       randomInt: scripted(42, 0, ...everyTokenHome.map((roll) => roll - 1)),
     });
+    return { failing, tries };
+  };
+
+  it("is tried again, and paid when a try works", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { failing, tries } = await withFailingPay();
     const luna = signedIn("Luna Lovegood");
-    unpaid.add(luna.accountId);
+    Object.assign(failing, { accountId: luna.accountId, times: 2 });
+    const [host] = await gameInPlay("classic", [luna.player, server.createPlayer()]);
+
+    await hostBringsEveryTokenHome(host);
+
+    expect(await earningsSentTo(host)).toEqual({ state: "paid", coins: 20, xp: 100, coinsHeldBack: 0, coinCapLeft: 30 });
+    expect(tries.count).toBe(3);
+    expect(logged).not.toHaveBeenCalled();
+  });
+
+  it("is told it couldn't be worked out once every try fails, which is logged, and the others are still paid", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { failing, tries } = await withFailingPay();
+    const luna = signedIn("Luna Lovegood");
+    Object.assign(failing, { accountId: luna.accountId, times: Infinity });
     const [host, joiner] = await gameInPlay("classic", [luna.player, signedIn("Ginny Weasley").player]);
 
     await hostBringsEveryTokenHome(host);
 
     expect(await earningsSentTo(joiner)).toEqual({ state: "paid", coins: 5, xp: 40, coinsHeldBack: 0, coinCapLeft: 45 });
+    expect(await earningsSentTo(host)).toEqual({ state: "failed" });
+    expect(tries.count).toBe(3);
+    expect(logged).toHaveBeenCalledOnce();
     expect(logged).toHaveBeenCalledWith(
       `Account ${luna.accountId} couldn't be paid for Game ${(await server.gameResults())[0]?.gameId}:`,
       "Connection terminated unexpectedly",
     );
-    expect(await earningsSentTo(host)).toEqual({ state: "failed" });
   });
 });
 

@@ -2,7 +2,7 @@
 import type { Settings } from "@ludo/shared";
 import type pg from "pg";
 
-import { capped, type AccountStore, type LedgerEntry } from "./account-store.js";
+import { capped, recorded, type AccountStore, type LedgerEntry } from "./account-store.js";
 
 interface LedgerRow {
   coins: number;
@@ -56,7 +56,14 @@ export const createPostgresAccountStore = (pool: pg.Pool): AccountStore => {
          WHERE account_id = $1 AND source = 'game' AND created_at >= $2`,
         [pay.accountId, cap.since],
       );
-      const earnings = capped(pay, row?.earned ?? 0, cap.coins);
+      const earnedToday = row?.earned ?? 0;
+      // Paid already, by a try whose answer was lost.
+      const { rows: [paid] } = await client.query<{ coins: number; xp: number }>(
+        "SELECT coins, xp FROM ledger WHERE account_id = $1 AND source = 'game' AND game_id = $2",
+        [pay.accountId, pay.gameId],
+      );
+      if (paid) return recorded(pay, paid, earnedToday, cap.coins);
+      const earnings = capped(pay, earnedToday, cap.coins);
       if (earnings.coins > 0 || earnings.xp > 0) {
         await client.query(
           `INSERT INTO ledger (account_id, coins, xp, source, game_id, against_humans, created_at)

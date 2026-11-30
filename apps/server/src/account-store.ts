@@ -48,7 +48,8 @@ export interface AccountStore {
   /**
    * Records what the Account earned from a Game, its Coins stopped at the cap, and returns what it earned after the cap.
    * A Game that pays nothing records nothing. Two Games paid at the same moment are capped as if one after the other. A
-   * second pay for the same Game is refused.
+   * second pay for the same Game records nothing more, and returns what the first recorded, so a pay can be tried again
+   * when it isn't known whether the first try recorded it.
    */
   payForGame: (pay: GamePay, cap: CoinCap) => Promise<Earnings>;
   /** The Account's ledger, the oldest entry first. */
@@ -87,10 +88,9 @@ export const createMemoryAccountStore = (): MemoryAccountStore => {
     },
     payForGame: async (pay, cap) => {
       const { accountId, gameId, againstHumans, at } = pay;
-      if (entriesOf(accountId).some((entry) => entry.gameId === gameId)) {
-        throw new Error(`Account ${accountId} has already been paid for Game ${gameId}`);
-      }
       const earnedToday = coinsEarnedSince(entriesOf(accountId), cap.since);
+      const paid = entriesOf(accountId).find((entry) => entry.gameId === gameId);
+      if (paid) return recorded(pay, paid, earnedToday, cap.coins);
       const earnings = capped(pay, earnedToday, cap.coins);
       if (earnings.coins > 0 || earnings.xp > 0) {
         const { coins, xp } = earnings;
@@ -113,6 +113,15 @@ const coinsEarnedSince = (entries: LedgerEntry[], since: Date) => {
 };
 
 const sum = (numbers: number[]) => numbers.reduce((total, number) => total + number, 0);
+
+/**
+ * What a Game already paid came to, from what was recorded for it, `paid`, and what its pay before the cap was, with
+ * `earnedToday` Coins earned from Games that day, its own included.
+ */
+export const recorded = (prize: Prize, paid: Prize, earnedToday: number, cap: number): Earnings => {
+  const { coins, xp } = paid;
+  return { coins, xp, coinsHeldBack: prize.coins - coins, coinCapLeft: Math.max(0, cap - earnedToday) };
+};
 
 /**
  * What a Game's pay comes to once its Coins are stopped at the cap, with `earnedToday` Coins already earned from Games

@@ -128,14 +128,21 @@ export const createGameService = (
         tokensHome: player.tokensHome,
       }, economy);
       const { gameId } = result;
-      try {
-        const earnings = await accounts.payForGame({ accountId, gameId, againstHumans, ...prize, at: endedAt }, cap);
-        return [accountId, { state: "paid", ...earnings }];
-      } catch (error) {
-        const reason = error instanceof Error ? error.message : String(error);
-        console.error(`Account ${accountId} couldn't be paid for Game ${gameId}:`, reason);
-        return [accountId, { state: "failed" }];
+      const gamePay = { accountId, gameId, againstHumans, ...prize, at: endedAt };
+      // A failure is most often one database connection that has dropped, which the pool replaces, so a try a moment
+      // later works. Paying for a Game already paid returns what was recorded, so a try that did record the pay, but
+      // whose answer was lost, doesn't pay twice.
+      for (const [index, delay] of [0, ...payRetryDelays].entries()) {
+        await new Promise((resolve) => setTimeout(resolve, delay));
+        try {
+          return [accountId, { state: "paid", ...await accounts.payForGame(gamePay, cap) }];
+        } catch (error) {
+          if (index < payRetryDelays.length) continue;
+          const reason = error instanceof Error ? error.message : String(error);
+          console.error(`Account ${accountId} couldn't be paid for Game ${gameId}:`, reason);
+        }
       }
+      return [accountId, { state: "failed" }];
     };
     Promise.all(payable.map(pay))
       .then((paid) => showEarnings(game, new Map(paid)))
@@ -469,6 +476,9 @@ interface SaveOptions {
   /** When the Game is saved, as an ISO 8601 time; now unless it's given. */
   savedAt?: string;
 }
+
+/** How long, in milliseconds, to wait before each try again of an Account's pay that failed. */
+const payRetryDelays = [250, 1000];
 
 /** The Seats with a Player in them, by number. */
 const takenSeats = (board: GameBoard): Seat[] => {

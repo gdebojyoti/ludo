@@ -170,13 +170,23 @@ describe.each([
       expect(await store().findBalance(accountId)).toEqual({ coins: 50, xp: 200 });
     });
 
-    it("refuses to pay an Account for the same Game twice", async () => {
+    it("pays an Account for a Game once, and paying it again says what the first pay recorded", async () => {
       const accountId = randomUUID();
+      const game = { accountId, gameId: randomUUID(), againstHumans: true, coins: 20, xp: 100, at: new Date(morning) };
+      const first = await store().payForGame(game, cap);
+
+      expect(await store().payForGame(game, cap)).toEqual(first);
+      expect(await store().findBalance(accountId)).toEqual({ coins: 20, xp: 100 });
+    });
+
+    it("says what the cap held back when paying again for a Game it capped", async () => {
+      const accountId = randomUUID();
+      await pay(accountId, 40, 100);
       const game = { accountId, gameId: randomUUID(), againstHumans: true, coins: 20, xp: 100, at: new Date(morning) };
       await store().payForGame(game, cap);
 
-      await expect(store().payForGame(game, cap)).rejects.toThrow();
-      expect(await store().findBalance(accountId)).toEqual({ coins: 20, xp: 100 });
+      expect(await store().payForGame(game, cap)).toEqual({ coins: 10, xp: 100, coinsHeldBack: 10, coinCapLeft: 0 });
+      expect(await store().findBalance(accountId)).toEqual({ coins: 50, xp: 200 });
     });
 
     it("keeps each Account's ledger apart from the others'", async () => {
