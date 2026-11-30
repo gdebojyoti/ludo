@@ -48,8 +48,6 @@
   --color-ludo-accent-light: #f3cf7e;
   --color-ludo-accent-shade: #c9952e;
   --color-ludo-accent-edge: #b8892b;
-  /* XP on a light card, where the light gold would fade into it. */
-  --color-ludo-xp-on-card: #8a6516;
   --color-ludo-danger-line: #b23a2a;
   --color-ludo-danger: #a3301f;
   --color-ludo-notice: #efe3c8;
@@ -221,7 +219,6 @@
     --color-ludo-accent-light: #f4c152;
     --color-ludo-accent-shade: #c9952a;
     --color-ludo-accent-edge: #c9952a;
-    --color-ludo-xp-on-card: #c8263a;
     --color-ludo-danger-line: #c8263a;
     --color-ludo-danger: #b01e30;
     --color-ludo-notice: #e6eef8;

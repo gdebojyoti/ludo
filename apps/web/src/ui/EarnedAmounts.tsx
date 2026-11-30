@@ -24,7 +24,7 @@ export default function EarnedAmounts({ earned: { coins, xp }, onCard = false }:
         </span>
       )}
       {xp > 0 && (
-        <span className={onCard ? "text-ludo-xp-on-card" : "text-ludo-accent-light"}>{resultMessages.xpEarned(xp)}</span>
+        <span className={onCard ? "" : "text-ludo-accent-light"}>{resultMessages.xpEarned(xp)}</span>
       )}
     </p>
   );

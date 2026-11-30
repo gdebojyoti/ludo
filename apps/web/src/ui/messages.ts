@@ -337,7 +337,7 @@ export const resultMessages = {
   endedEarly: "This game ended too early, when everyone else left, so it doesn't pay anyone.",
   oneKillWinNotWinner: "In One Kill Win, only the winner earns coins. Everyone who finishes still earns XP.",
   // The viewer's Level, and how far they are towards the next.
-  levelUp: (level: number) => `You reached level ${level}`,
+  levelUp: (level: number) => `You reached level ${level}!`,
   levelChip: (level: number) => `Lv ${level}`,
   level: (level: number) => `Level ${level}`,
   levelXp: (xp: number, xpForNextLevel: number) => `${xp} / ${xpForNextLevel} XP`,
@@ -345,7 +345,7 @@ export const resultMessages = {
     `${xp} of ${xpForNextLevel} XP towards level ${level + 1}`,
   // A Guest's offer to create an Account and claim the Game.
   claim: "Sign in now to keep this game's coins and XP.",
-  claimFinePrint: "Only when you create a new account, and only from this screen.",
+  claimFinePrint: "* For new accounts only",
   backToStart: "Back to start",
   cancelledSubtitle: "Lobby",
   cancelledTitle: "Cancelled",

@@ -54,13 +54,14 @@ export default function EarningsCard({ mode, standing, earnings, payout }: Props
             className="m-0 flex items-center gap-3 rounded-[14px] bg-ludo-accent-light/12 px-3.5 py-3
               shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-ludo-accent-light)_55%,transparent)]"
           >
-            <span
+            {/* <span
               className="inline-flex h-[26px] flex-none items-center rounded-full bg-ludo-accent px-2.5 text-[13px]
                 font-bold text-ludo-ink"
             >
               {resultMessages.levelChip(after.level)}
             </span>
-            <span className="font-ludo-display text-xl">{resultMessages.levelUp(after.level)}</span>
+            <span className="font-ludo-display text-xl">{resultMessages.levelUp(after.level)}</span> */}
+            <span className="text-center w-full">🎉 New level reached! 🎉</span>
           </p>
         )}
         {note && <ResultNote note={note} />}
