@@ -33,7 +33,8 @@ export type Achievement = { id: keyof typeof profileMessages.placeholderAchievem
 /** What both the Profile tab and a Player's sheet show of a signed-in Player. */
 export interface PlayerProfile {
   supporter: boolean;
-  level: number;
+  /** Another Player's Level. The viewer's own is real, from their XP. */
+  level?: number;
   stats: Record<StatsMode, ModeStats>;
   /** The first few Achievements, earned or not. */
   achievements: Achievement[];
@@ -68,7 +69,6 @@ export const placeholderOtherProfile: PlayerProfile = {
 /** The viewer's own Profile, as the Profile tab and their own sheet show it. */
 export const placeholderProfile = {
   supporter: true,
-  level: 12,
   stats: {
     classic: { played: 48, won: 17, captures: 96, tokensHome: 121 },
     oneKillWin: { played: 22, won: 9, captures: 31, tokensHome: 0 },

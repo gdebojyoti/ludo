@@ -1,6 +1,8 @@
-import { useId, type RefObject } from "react";
+import { use, useId, type RefObject } from "react";
 import { Swords } from "lucide-react";
+import { economyConfig, levelOf } from "@ludo/shared";
 import Avatar from "./Avatar";
+import { BalanceContext } from "./balance";
 import { closeOnScrimTap } from "./dialog";
 import { playerSheetMessages, profileMessages, tabMessages } from "./messages";
 import {
@@ -24,27 +26,34 @@ interface Props {
 // The Player's Profile, as anyone in their Game sees it, in a sheet that slides up from the bottom of the screen over a
 // scrim, opened by tapping their avatar, on phones only. A tap on the scrim, above it, closes it, as does Escape. For a
 // Player signed in to an Account, their stats, Achievements and the viewer's record against them, from placeholder data
-// for now (profilePlaceholder.ts), or that they're coming soon; for a Guest, that they have none.
+// for now (profilePlaceholder.ts), or that they're coming soon; for a Guest, that they have none. The viewer's own Level
+// is real.
 export default function PlayerSheet({ ref, playerName, signedIn, isOwn }: Props) {
   const nameId = useId();
   // Their Level, title and badge, and stats, which a Guest has none of.
   const profile: PlayerProfile = isOwn ? placeholderProfile : placeholderOtherProfile;
   const showProfile = signedIn && showPlaceholderProfile;
+  const balance = use(BalanceContext);
+  // The viewer's own Level comes from their XP, once it's known. Anyone else's is made up, until the server sends it.
+  const level = isOwn ? balance && levelOf(balance.xp, economyConfig).level : showProfile && profile.level;
 
   const about = () => {
     if (!signedIn) return <span className="text-[13px] text-ludo-ink-muted">{profileMessages.guest}</span>;
-    if (!showProfile) return null;
     return (
       <>
-        <span className="text-xs font-bold tracking-[0.12em] text-ludo-ink-muted uppercase">
-          {profileMessages.placeholderTitle}
-        </span>
-        <span
-          className="mt-0.5 inline-flex h-[22px] items-center rounded-full bg-ludo-card-sunk px-[9px] text-xs font-bold
-            shadow-[inset_0_0_0_1px_var(--color-ludo-accent-shade)]"
-        >
-          {profileMessages.level(profile.level)}
-        </span>
+        {showProfile && (
+          <span className="text-xs font-bold tracking-[0.12em] text-ludo-ink-muted uppercase">
+            {profileMessages.placeholderTitle}
+          </span>
+        )}
+        {level && (
+          <span
+            className="mt-0.5 inline-flex h-[22px] items-center rounded-full bg-ludo-card-sunk px-[9px] text-xs
+              font-bold shadow-[inset_0_0_0_1px_var(--color-ludo-accent-shade)]"
+          >
+            {profileMessages.level(level)}
+          </span>
+        )}
       </>
     );
   };
