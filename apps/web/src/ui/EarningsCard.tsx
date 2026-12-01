@@ -21,10 +21,6 @@ interface Props {
   payout: PayoutSnapshot | null;
 }
 
-// The XP the viewer's Account had before the Game. Until the server sends an Account's XP (#75), every Account is shown
-// as starting each Game at Level 1, with none.
-const xpBeforeGame = 0;
-
 /** Why the Account earned less than its Standing pays against people, if it did: at most one reason applies. */
 const noteFor = (mode: GameMode, standing: number, earnings: Earnings, payout: PayoutSnapshot | null) => {
   if (payout?.reason === "endedEarly") return resultMessages.endedEarly;
@@ -43,8 +39,9 @@ export default function EarningsCard({ mode, standing, earnings, payout }: Props
   const content = () => {
     if (earnings.state === "calculating") return <p className="m-0 text-sm">{resultMessages.calculating}</p>;
     if (earnings.state === "failed") return <p className="m-0 text-sm">{resultMessages.failed}</p>;
-    const before = levelOf(xpBeforeGame, economyConfig);
-    const after = levelOf(xpBeforeGame + earnings.xp, economyConfig);
+    // The Account's XP once paid has the Game's in it, so what it had before is the rest.
+    const before = levelOf(earnings.balance.xp - earnings.xp, economyConfig);
+    const after = levelOf(earnings.balance.xp, economyConfig);
     const note = noteFor(mode, standing, earnings, payout);
     return (
       <>

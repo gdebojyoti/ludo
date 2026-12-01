@@ -5,6 +5,7 @@ import {
   type Acknowledgement,
   type GameMode,
   type GameSnapshot,
+  type Prize,
 } from "@ludo/shared";
 import { track } from "./analytics";
 import { closingPage, enteringGame, leavingGame, returnedToPage, sawGame } from "./gameAnalytics";
@@ -22,7 +23,8 @@ export type Notice = "alreadyInGame";
 /** Whether a Game has ended, won or cancelled, so it's shown until the Player goes back to the start. */
 const isOver = (game: GameSnapshot) => game.state === "won" || game.state === "cancelled";
 
-// The connection to the server, the Account the browser is signed in to, and the latest snapshot of the Player's Game.
+// The connection to the server, the Account the browser is signed in to, with its Coins and XP, and the latest snapshot
+// of the Player's Game.
 // The web app holds no game logic: it shows what the server last sent, and sends commands, with this Player name where
 // they need one, which the server replaces with the Account's own.
 export const useGameServer = (playerName: string) => {
@@ -37,6 +39,9 @@ export const useGameServer = (playerName: string) => {
   const [gameCodeFromLink, setGameCodeFromLink] = useState("");
   // Undefined until the server has said whether the browser is signed in to an Account; null for a Guest.
   const [account, setAccount] = useState<AccountSnapshot | null>();
+  // The Account's Coin balance and all its XP. Undefined until the server has sent them; null for a Guest, or if the
+  // server couldn't read them.
+  const [balance, setBalance] = useState<Prize | null>();
   // Read when a command is sent, so picking a new Player name doesn't reconnect.
   const playerNameRef = useRef(playerName);
 
@@ -58,11 +63,14 @@ export const useGameServer = (playerName: string) => {
     // Sent as each connection opens, and again when the Account's settings change on any browser.
     socket.on("account", (account) => {
       setAccount(account);
+      if (!account) setBalance(null);
       // A change the server refuses, such as one sent just as the browser signed out on another game, stays in this
       // browser only.
       const send = (changed: AccountSnapshot["settings"]) => socket.emit("changeSettings", changed, () => {});
       followAccount(account?.settings ?? {}, account && send);
     });
+    // Sent to an Account as each connection opens, after the Account, and again when a Game pays it, on any browser.
+    socket.on("balance", setBalance);
     socket.on("game", (game) => {
       gamesReceived++;
       // A Join link still in the address hasn't been used, as it's taken out before joining.
@@ -205,6 +213,7 @@ export const useGameServer = (playerName: string) => {
   return {
     status,
     account,
+    balance,
     game,
     error,
     notice,

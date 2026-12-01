@@ -28,6 +28,9 @@ export interface GamePay extends Prize {
   at: Date;
 }
 
+/** What an Account earned from a Game, without its balance once paid, which the store reads as it pays. */
+export type EarningsBeforeBalance = Omit<Earnings, "balance">;
+
 /** The Coin cap: the most Coins an Account can earn from Games in a day, counting those earned since the day started. */
 export interface CoinCap {
   coins: number;
@@ -46,10 +49,10 @@ export interface AccountStore {
   /** Keeps a change to some of the Account's settings, the others as they were, and returns them all. */
   changeSettings: (accountId: string, changed: Partial<Settings>) => Promise<Partial<Settings>>;
   /**
-   * Records what the Account earned from a Game, its Coins stopped at the cap, and returns what it earned after the cap.
-   * A Game that pays nothing records nothing. Two Games paid at the same moment are capped as if one after the other. A
-   * second pay for the same Game records nothing more, and returns what the first recorded, so a pay can be tried again
-   * when it isn't known whether the first try recorded it.
+   * Records what the Account earned from a Game, its Coins stopped at the cap, and returns what it earned after the cap,
+   * with its balance once paid. A Game that pays nothing records nothing. Two Games paid at the same moment are capped
+   * as if one after the other. A second pay for the same Game records nothing more, and returns what the first recorded,
+   * with the balance as it is then, so a pay can be tried again when it isn't known whether the first try recorded it.
    */
   payForGame: (pay: GamePay, cap: CoinCap) => Promise<Earnings>;
   /** The Account's ledger, the oldest entry first. */
@@ -90,19 +93,16 @@ export const createMemoryAccountStore = (): MemoryAccountStore => {
       const { accountId, gameId, againstHumans, at } = pay;
       const earnedToday = coinsEarnedSince(entriesOf(accountId), cap.since);
       const paid = entriesOf(accountId).find((entry) => entry.gameId === gameId);
-      if (paid) return recorded(pay, paid, earnedToday, cap.coins);
+      if (paid) return { ...recorded(pay, paid, earnedToday, cap.coins), balance: balanceOf(entriesOf(accountId)) };
       const earnings = capped(pay, earnedToday, cap.coins);
       if (earnings.coins > 0 || earnings.xp > 0) {
         const { coins, xp } = earnings;
         ledger.push({ accountId, coins, xp, source: "game", gameId, againstHumans, at: at.toISOString() });
       }
-      return earnings;
+      return { ...earnings, balance: balanceOf(entriesOf(accountId)) };
     },
     findLedger: async (accountId) => entriesOf(accountId).map(({ accountId: _, ...entry }) => entry),
-    findBalance: async (accountId) => {
-      const entries = entriesOf(accountId);
-      return { coins: sum(entries.map(({ coins }) => coins)), xp: sum(entries.map(({ xp }) => xp)) };
-    },
+    findBalance: async (accountId) => balanceOf(entriesOf(accountId)),
     seenAccounts: () => [...seen],
   };
 };
@@ -112,13 +112,18 @@ const coinsEarnedSince = (entries: LedgerEntry[], since: Date) => {
   return sum(entries.filter((entry) => entry.source === "game" && new Date(entry.at) >= since).map(({ coins }) => coins));
 };
 
+/** The Coin balance and XP these ledger entries add up to. */
+const balanceOf = (entries: LedgerEntry[]): Prize => {
+  return { coins: sum(entries.map(({ coins }) => coins)), xp: sum(entries.map(({ xp }) => xp)) };
+};
+
 const sum = (numbers: number[]) => numbers.reduce((total, number) => total + number, 0);
 
 /**
  * What a Game already paid came to, from what was recorded for it, `paid`, and what its pay before the cap was, with
  * `earnedToday` Coins earned from Games that day, its own included.
  */
-export const recorded = (prize: Prize, paid: Prize, earnedToday: number, cap: number): Earnings => {
+export const recorded = (prize: Prize, paid: Prize, earnedToday: number, cap: number): EarningsBeforeBalance => {
   const { coins, xp } = paid;
   return { coins, xp, coinsHeldBack: prize.coins - coins, coinCapLeft: Math.max(0, cap - earnedToday) };
 };
@@ -127,7 +132,7 @@ export const recorded = (prize: Prize, paid: Prize, earnedToday: number, cap: nu
  * What a Game's pay comes to once its Coins are stopped at the cap, with `earnedToday` Coins already earned from Games
  * that day.
  */
-export const capped = (prize: Prize, earnedToday: number, cap: number): Earnings => {
+export const capped = (prize: Prize, earnedToday: number, cap: number): EarningsBeforeBalance => {
   const room = Math.max(0, cap - earnedToday);
   const coins = Math.min(prize.coins, room);
   return { coins, xp: prize.xp, coinsHeldBack: prize.coins - coins, coinCapLeft: room - coins };

@@ -1,4 +1,7 @@
-// Publishes every change to a Game, so the socket layer can pass it on to the Game's Players.
+// Publishes every change to a Game, and every new balance a Game pays an Account, so the socket layer can pass them on
+// to the Game's Players and the Account's tabs.
+import type { Prize } from "@ludo/shared";
+
 import type { Game } from "./game-store.js";
 
 /**
@@ -7,8 +10,12 @@ import type { Game } from "./game-store.js";
  */
 type GameListener = (game: Game, leaverId?: string, recipients?: string[]) => void;
 
+/** An Account's Coin balance and all its XP, once a Game has paid it. */
+type BalanceListener = (accountId: string, balance: Prize) => void;
+
 export const createGameNotifier = () => {
   let listeners: GameListener[] = [];
+  let balanceListeners: BalanceListener[] = [];
 
   const publish = (game: Game, leaverId?: string, recipients?: string[]) => {
     listeners.forEach((listener) => listener(game, leaverId, recipients));
@@ -23,7 +30,19 @@ export const createGameNotifier = () => {
     };
   };
 
-  return { publish, subscribe };
+  const publishBalance = (accountId: string, balance: Prize) => {
+    balanceListeners.forEach((listener) => listener(accountId, balance));
+  };
+
+  /** Calls the listener with every balance published from now on, until the function it returns is called. */
+  const subscribeBalances = (listener: BalanceListener) => {
+    balanceListeners = [...balanceListeners, listener];
+    return () => {
+      balanceListeners = balanceListeners.filter((other) => other !== listener);
+    };
+  };
+
+  return { publish, subscribe, publishBalance, subscribeBalances };
 };
 
 export type GameNotifier = ReturnType<typeof createGameNotifier>;

@@ -14,6 +14,7 @@ import type {
   ClientToServerEvents,
   GameMode,
   GameSnapshot,
+  Prize,
   ServerToClientEvents,
   Settings,
 } from "@ludo/shared";
@@ -41,6 +42,11 @@ export interface Connection {
    * the connection opens, and again whenever the Account's settings change.
    */
   nextAccount: () => Promise<AccountSnapshot | null>;
+  /**
+   * Waits for the next balance the server sent this connection that it hasn't read yet: null if it couldn't be read.
+   * It's sent to an Account as the connection opens, and again whenever a Game pays it.
+   */
+  nextBalance: () => Promise<Prize | null>;
   /** Everything the server has sent this connection, read or not, as the JSON it was sent as, in the order it arrived. */
   received: () => string[];
   ping: () => Promise<"pong">;
@@ -210,6 +216,8 @@ export const startServer = async (
       socket.on("game", (game) => inbox.put({ event: "game", game }));
       socket.on("noActiveGame", () => inbox.put({ event: "noActiveGame" }));
       socket.on("account", (account) => accountInbox.put(account));
+      const balanceInbox = createInbox<Prize | null>();
+      socket.on("balance", (balance) => balanceInbox.put(balance));
       const received: string[] = [];
       socket.onAny((event: string, ...args: unknown[]) => received.push(JSON.stringify([event, ...args])));
 
@@ -222,6 +230,7 @@ export const startServer = async (
       return {
         nextMessage: inbox.take,
         nextAccount: accountInbox.take,
+        nextBalance: balanceInbox.take,
         received: () => [...received],
         ping: () => socket.emitWithAck("ping"),
         createGame: (playerName, mode = "classic") => socket.emitWithAck("createGame", playerName, mode),

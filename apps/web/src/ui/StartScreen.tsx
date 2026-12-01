@@ -1,6 +1,6 @@
 import { useState, type CSSProperties, type FormEvent } from "react";
 import { CircleAlert, RefreshCw } from "lucide-react";
-import { gameCodeLength, type GameMode } from "@ludo/shared";
+import { gameCodeLength, type GameMode, type Prize } from "@ludo/shared";
 import Avatar from "./Avatar";
 import Button from "./Button";
 import CreateGameButton from "./CreateGameButton";
@@ -22,6 +22,8 @@ interface Props {
   playerName: string;
   /** Whether the Player is signed in to an Account; undefined until the server says. */
   signedIn: boolean | undefined;
+  /** The Account's Coin balance and all its XP; undefined until the server has sent them, or if it couldn't read them. */
+  balance: Prize | undefined;
   disabled: boolean;
   error: string | undefined;
   /** The code to fill in at first, from a Join link that didn't work. */
@@ -39,6 +41,7 @@ export default function StartScreen({
   waiting,
   playerName,
   signedIn,
+  balance,
   disabled,
   error,
   initialGameCode,
@@ -218,7 +221,7 @@ export default function StartScreen({
         {/* In its place once signed in, on desktop only, which has no Profile tab. */}
         {signedIn && (
           <div className="hidden xl:flex xl:justify-center">
-            <ProfileButton playerName={playerName} />
+            <ProfileButton playerName={playerName} balance={balance} />
           </div>
         )}
       </div>

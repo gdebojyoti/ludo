@@ -1,4 +1,5 @@
 import { Lock, Shirt } from "lucide-react";
+import { economyConfig, levelOf, type Prize } from "@ludo/shared";
 import Avatar from "./Avatar";
 import { profileMessages, tabMessages } from "./messages";
 import { placeholderProfile, showPlaceholderProfile } from "./profilePlaceholder";
@@ -9,32 +10,28 @@ import SupporterBadge from "./SupporterBadge";
 
 interface Props {
   playerName: string;
+  /** The Account's Coin balance and all its XP; undefined until the server has sent them, or if it couldn't read them. */
+  balance: Prize | undefined;
 }
 
 // What's on a signed-in Player's Profile, below its title: on the Profile tab on phones, and in the Profile dialog on
-// desktop. Made up, but for their Player name, when the placeholder is switched on (profilePlaceholder.ts); otherwise
-// only that it's coming soon. Sign out is real either way.
-export default function AccountProfile({ playerName }: Props) {
+// desktop. Their Player name, Level and XP are real, and Sign out. The rest is made up when the placeholder is switched
+// on (profilePlaceholder.ts); otherwise it says it's coming soon.
+export default function AccountProfile({ playerName, balance }: Props) {
   const profile = placeholderProfile;
-
-  if (!showPlaceholderProfile) {
-    return (
-      <div className="flex flex-1 flex-col gap-6">
-        <p className="m-auto py-10 text-[15px] text-ludo-on-page-muted">{tabMessages.comingSoon}</p>
-        <SignOut />
-      </div>
-    );
-  }
+  const progress = balance && levelOf(balance.xp, economyConfig);
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-1 flex-col gap-6">
       <section className="flex flex-col items-center gap-2.5 text-center">
-        {/* In its frame, a Cosmetic, here the placeholder's. */}
         <span className="relative flex size-[92px] flex-none items-center justify-center">
-          <svg className="absolute inset-0 size-full" viewBox="0 0 48 48" aria-hidden>
-            <circle cx="24" cy="24" r="22.6" fill="none" stroke="#8e97a3" strokeWidth="1.4" />
-            <circle cx="24" cy="24" r="20" fill="none" stroke="#8e97a3" strokeWidth="1.4" />
-          </svg>
+          {/* In its frame, a Cosmetic, here the placeholder's. */}
+          {showPlaceholderProfile && (
+            <svg className="absolute inset-0 size-full" viewBox="0 0 48 48" aria-hidden>
+              <circle cx="24" cy="24" r="22.6" fill="none" stroke="#8e97a3" strokeWidth="1.4" />
+              <circle cx="24" cy="24" r="20" fill="none" stroke="#8e97a3" strokeWidth="1.4" />
+            </svg>
+          )}
           {/* In the viewer's own colour, as their Seat is on every Board they see. */}
           <Avatar
             playerName={playerName}
@@ -45,37 +42,56 @@ export default function AccountProfile({ playerName }: Props) {
         <div className="flex flex-col items-center gap-1">
           <h2 className="m-0 inline-flex items-center gap-2 font-ludo-display text-[26px] font-normal wrap-anywhere">
             {playerName}
-            {profile.supporter && <SupporterBadge />}
+            {showPlaceholderProfile && profile.supporter && <SupporterBadge />}
           </h2>
-          <span className="text-xs font-bold tracking-[0.12em] text-ludo-accent-light uppercase">
-            {profileMessages.placeholderTitle}
-          </span>
+          {showPlaceholderProfile && (
+            <span className="text-xs font-bold tracking-[0.12em] text-ludo-accent-light uppercase">
+              {profileMessages.placeholderTitle}
+            </span>
+          )}
         </div>
-        <div className="mt-1.5 flex w-full flex-col gap-[7px]">
-          <div className="flex items-center justify-between gap-3">
-            <span
-              className="inline-flex h-[22px] items-center rounded-full bg-ludo-accent-light/14 px-[9px] text-xs font-bold
-                text-ludo-accent-light
-                shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-ludo-accent-light)_55%,transparent)]"
-            >
-              {profileMessages.level(profile.level)}
-            </span>
-            <span className="text-xs text-ludo-on-page-muted">
-              {profileMessages.xp(profile.xp, profile.xpForNextLevel, profile.level)}
-            </span>
-          </div>
-          <div
-            className="h-2 overflow-hidden rounded bg-ludo-on-page/14"
-            role="img"
-            aria-label={profileMessages.xpLabel(profile.xp, profile.xpForNextLevel, profile.level)}
-          >
+        {progress && (
+          <div className="mt-1.5 flex w-full flex-col gap-[7px]">
+            <div className="flex items-center justify-between gap-3">
+              <span
+                className="inline-flex h-[22px] items-center rounded-full bg-ludo-accent-light/14 px-[9px] text-xs
+                  font-bold text-ludo-accent-light
+                  shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--color-ludo-accent-light)_55%,transparent)]"
+              >
+                {profileMessages.level(progress.level)}
+              </span>
+              <span className="text-xs text-ludo-on-page-muted">
+                {profileMessages.xp(progress.xpIntoLevel, progress.xpForNextLevel, progress.level)}
+              </span>
+            </div>
             <div
-              className="h-full rounded bg-ludo-accent-light"
-              style={{ width: `${(profile.xp / profile.xpForNextLevel) * 100}%` }}
-            />
+              className="h-2 overflow-hidden rounded bg-ludo-on-page/14"
+              role="img"
+              aria-label={profileMessages.xpLabel(progress.xpIntoLevel, progress.xpForNextLevel, progress.level)}
+            >
+              <div
+                className="h-full rounded bg-ludo-accent-light"
+                style={{ width: `${(progress.xpIntoLevel / progress.xpForNextLevel) * 100}%` }}
+              />
+            </div>
           </div>
-        </div>
+        )}
       </section>
+
+      {showPlaceholderProfile
+        ? placeholderSections()
+        : <p className="m-auto py-10 text-[15px] text-ludo-on-page-muted">{tabMessages.comingSoon}</p>}
+
+      <SignOut />
+    </div>
+  );
+}
+
+/** The made-up parts of the Profile, until the server sends the real ones: stats, Achievements, Rivals and Locker. */
+const placeholderSections = () => {
+  const profile = placeholderProfile;
+  return (
+    <>
 
       <section className="flex flex-col gap-3">
         <h2 className="m-0 text-xs font-bold tracking-[0.12em] text-ludo-on-page-muted uppercase">
@@ -152,8 +168,6 @@ export default function AccountProfile({ playerName }: Props) {
           <span className="text-[13px] text-ludo-on-page-muted">{profileMessages.lockerDetail(profile.cosmetics)}</span>
         </span>
       </div>
-
-      <SignOut />
-    </div>
+    </>
   );
-}
+};
