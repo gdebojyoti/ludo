@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 
 import type pg from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { createMemoryAccountStore, type AccountStore } from "./account-store.js";
 import { createPostgresAccountStore } from "./postgres-account-store.js";
@@ -241,6 +241,122 @@ describe.each([
 
       expect(await pay(other, 40, 100)).toMatchObject({ coins: 40, coinCapLeft: 10, balance: { coins: 40, xp: 100 } });
       expect(await store().findBalance(other)).toEqual({ coins: 40, xp: 100 });
+    });
+  });
+
+  describe("the Leaderboard", () => {
+    const cap = { coins: 1000, since: new Date(dayStart) };
+    const hour = 60 * 60_000;
+    // Each test counts a week of its own, after every week the tests before it counted, so in Postgres, where the
+    // Accounts of every test are kept together, none of theirs are on its Leaderboard.
+    let weeksCounted = 0;
+    let since = new Date();
+    beforeEach(() => {
+      since = new Date(Date.UTC(2031, 0, 7) + weeksCounted++ * 7 * 24 * hour);
+    });
+
+    /** A new Account, seen this week, with no XP besides what it's paid in it. */
+    const newAccount = async () => {
+      const accountId = randomUUID();
+      await store().markSeen(accountId, { coins: 0, xp: 0 }, since);
+      return accountId;
+    };
+
+    /**
+     * Pays the Account this XP, and Coins if they're given, for a new Game, this many hours into the week, against
+     * humans unless it's said.
+     */
+    const pay = (accountId: string, xp: number, { hours = 1, againstHumans = true, coins = 0 } = {}) => {
+      const at = new Date(since.getTime() + hours * hour);
+      return store().payForGame({ accountId, gameId: randomUUID(), againstHumans, coins, xp, at }, cap);
+    };
+
+    const leaderboard = (size = 50, viewer: string | null = null) => store().findLeaderboard(since, size, viewer);
+
+    it("ranks Accounts by the XP they've earned against humans since the week started, with all their XP", async () => {
+      const [luna, ginny, cho] = [await newAccount(), await newAccount(), await newAccount()];
+      await pay(luna, 100);
+      await pay(luna, 40, { againstHumans: false });
+      await pay(ginny, 300, { hours: -1 });
+      await pay(ginny, 200);
+      // Only against AI Players, so not on it.
+      await pay(cho, 500, { againstHumans: false });
+
+      const { top } = await leaderboard();
+
+      expect(top.map(({ accountId, place, weekXp, xp }) => ({ accountId, place, weekXp, xp }))).toEqual([
+        { accountId: ginny, place: 1, weekXp: 200, xp: 500 },
+        { accountId: luna, place: 2, weekXp: 100, xp: 140 },
+      ]);
+    });
+
+    it("gives Accounts on the same XP one place, the first to reach it first, the next after them", async () => {
+      const [luna, ginny, cho] = [await newAccount(), await newAccount(), await newAccount()];
+      const hermione = await newAccount();
+      await pay(luna, 100, { hours: 5 });
+      await pay(ginny, 300);
+      await pay(cho, 50, { hours: 2 });
+      await pay(cho, 50, { hours: 3 });
+      await pay(hermione, 50);
+
+      const { top } = await leaderboard();
+
+      expect(top.map(({ accountId, place }) => ({ accountId, place }))).toEqual([
+        { accountId: ginny, place: 1 },
+        { accountId: cho, place: 2 },
+        { accountId: luna, place: 2 },
+        { accountId: hermione, place: 4 },
+      ]);
+    });
+
+    it("counts an Account as reaching its XP with its last Game that paid XP, not one paying only Coins", async () => {
+      const [luna, ginny] = [await newAccount(), await newAccount()];
+      await pay(luna, 100);
+      await pay(luna, 0, { hours: 4, coins: 5 });
+      await pay(ginny, 100, { hours: 2 });
+
+      const { top } = await leaderboard();
+
+      expect(top.map(({ accountId }) => accountId)).toEqual([luna, ginny]);
+    });
+
+    it("lists at most its size, with the viewer's own place, even when it's below them", async () => {
+      const accounts = [await newAccount(), await newAccount(), await newAccount()];
+      for (const [index, accountId] of accounts.entries()) await pay(accountId, 300 - index * 100);
+      const [first, second, third] = accounts;
+
+      const { top, own } = await leaderboard(2, third ?? null);
+
+      expect(top.map(({ accountId }) => accountId)).toEqual([first, second]);
+      expect(own).toMatchObject({ accountId: third, place: 3, weekXp: 100 });
+      expect((await leaderboard(2, first ?? null)).own).toMatchObject({ accountId: first, place: 1 });
+    });
+
+    it("has no own place for a viewer with no XP against humans this week, or no viewer", async () => {
+      const [luna, ginny] = [await newAccount(), await newAccount()];
+      await pay(luna, 100);
+
+      expect((await leaderboard(50, ginny)).own).toBeNull();
+      expect((await leaderboard(50, null)).own).toBeNull();
+    });
+
+    it("gives each Account a Profile ref of its own, not its ID, that finds it again", async () => {
+      const [luna, ginny] = [await newAccount(), await newAccount()];
+      await pay(luna, 200);
+      await pay(ginny, 100);
+
+      const { top } = await leaderboard();
+      const [lunaRef, ginnyRef] = top.map(({ profileRef }) => profileRef);
+
+      expect(lunaRef).not.toBe(ginnyRef);
+      expect([lunaRef, ginnyRef]).not.toContain(luna);
+      expect(await store().findAccountByProfileRef(lunaRef ?? "")).toBe(luna);
+      expect(await store().findAccountByProfileRef(ginnyRef ?? "")).toBe(ginny);
+    });
+
+    it("finds no Account by a Profile ref it never gave", async () => {
+      expect(await store().findAccountByProfileRef(randomUUID())).toBeNull();
+      expect(await store().findAccountByProfileRef("not a ref")).toBeNull();
     });
   });
 

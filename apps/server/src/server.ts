@@ -104,7 +104,7 @@ export const createGameServer = (config: Config, options: GameServerOptions = {}
   const notifier = createGameNotifier();
   const gameResults = options.gameResults ?? createMemoryGameResultStore();
   const findAccountNames = options.findAccountNames ?? (async () => new Map<string, string>());
-  const profiles = createProfiles(gameResults, accounts, findAccountNames, economy);
+  const profiles = createProfiles(gameResults, accounts, findAccountNames, economy, now);
   const gameService = createGameService(
     createMemoryGameStore(),
     gameResults,

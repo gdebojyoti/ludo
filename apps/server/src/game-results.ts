@@ -148,7 +148,7 @@ export const createMemoryGameResultStore = (): MemoryGameResultStore => {
  * Orders two strings by their characters' codes, as Postgres orders UUIDs, and as ISO 8601 times in one format order
  * by time. `localeCompare` would follow a language's rules instead.
  */
-const compare = (one: string, other: string) => (one < other ? -1 : one > other ? 1 : 0);
+export const compare = (one: string, other: string) => (one < other ? -1 : one > other ? 1 : 0);
 
 /**
  * What the Player's payout from the finished Game is worked out from (ADR-0012). They played against humans if at least

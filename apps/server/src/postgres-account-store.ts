@@ -2,7 +2,7 @@
 import type { Prize, Settings } from "@ludo/shared";
 import type pg from "pg";
 
-import { capped, recorded, type AccountStore, type LedgerEntry } from "./account-store.js";
+import { capped, recorded, type AccountStore, type LeaderboardPlace, type LedgerEntry } from "./account-store.js";
 
 interface LedgerRow {
   coins: number;
@@ -12,6 +12,18 @@ interface LedgerRow {
   against_humans: boolean | null;
   created_at: Date;
 }
+
+interface LeaderboardRow {
+  account_id: string;
+  profile_ref: string;
+  place: number;
+  week_xp: number;
+  /** Where the Leaderboard lists it, from 1, with no two the same. */
+  listed_order: number;
+  xp: number;
+}
+
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const createPostgresAccountStore = (pool: pg.Pool): AccountStore => {
   return {
@@ -85,6 +97,45 @@ export const createPostgresAccountStore = (pool: pg.Pool): AccountStore => {
       return rows.map(fromLedgerRow);
     },
     findBalance: (accountId) => balanceOf(pool, accountId),
+    findLeaderboard: async (since, size, viewerAccountId) => {
+      // `week` adds up each Account's XP from Games against humans since the week started, with when it reached it, its
+      // latest row's time. Only rows with XP are read, so a Game that paid only Coins doesn't make it look later.
+      // `rank()` gives Accounts on the same XP one place and skips the places they'd have had, as Standings do, and
+      // `row_number()` numbers them one after the other, the first to reach their XP first. Only the rows the
+      // Leaderboard sends are read on, to add up all their XP for their Levels.
+      const { rows } = await pool.query<LeaderboardRow>(
+        `WITH week AS (
+           SELECT account_id, sum(xp)::integer AS week_xp, max(created_at) AS reached_at FROM ledger
+           WHERE source = 'game' AND against_humans AND xp > 0 AND created_at >= $1
+           GROUP BY account_id
+         ), listed AS (
+           SELECT account_id, profile_ref, week_xp,
+             rank() OVER (ORDER BY week_xp DESC)::integer AS place,
+             row_number() OVER (ORDER BY week_xp DESC, reached_at, account_id)::integer AS listed_order
+           FROM week JOIN seen_accounts USING (account_id)
+         )
+         SELECT account_id, profile_ref, place, week_xp, listed_order,
+           (SELECT coalesce(sum(xp), 0)::integer FROM ledger WHERE ledger.account_id = listed.account_id) AS xp
+         FROM listed WHERE listed_order <= $2 OR account_id = $3::uuid
+         ORDER BY listed_order`,
+        [since, size, viewerAccountId],
+      );
+      const place = (row: LeaderboardRow): LeaderboardPlace => {
+        const { place: rowPlace, xp } = row;
+        return { accountId: row.account_id, profileRef: row.profile_ref, place: rowPlace, weekXp: row.week_xp, xp };
+      };
+      const own = rows.find((row) => row.account_id === viewerAccountId);
+      return { top: rows.filter((row) => row.listed_order <= size).map(place), own: own ? place(own) : null };
+    },
+    findAccountByProfileRef: async (profileRef) => {
+      // Anything that isn't a UUID can't be a Profile ref, and Postgres would refuse to compare it with one.
+      if (!uuidPattern.test(profileRef)) return null;
+      const { rows: [row] } = await pool.query<{ account_id: string }>(
+        "SELECT account_id FROM seen_accounts WHERE profile_ref = $1",
+        [profileRef],
+      );
+      return row?.account_id ?? null;
+    },
   };
 };
 

@@ -15,8 +15,9 @@ import type {
   GameMode,
   GameSnapshot,
   HandshakeAuth,
+  LeaderboardSnapshot,
   OwnProfileSnapshot,
-  PlayerInGame,
+  ProfileOf,
   ProfileSnapshot,
   Prize,
   ServerToClientEvents,
@@ -63,8 +64,9 @@ export interface Connection {
   roll: () => Promise<Acknowledgement>;
   move: (token: number) => Promise<Acknowledgement>;
   changeSettings: (changed: Partial<Settings>) => Promise<Acknowledgement>;
-  playerProfile: (player: PlayerInGame) => Promise<Acknowledgement<{ profile: ProfileSnapshot }>>;
+  playerProfile: (player: ProfileOf) => Promise<Acknowledgement<{ profile: ProfileSnapshot }>>;
   ownProfile: () => Promise<Acknowledgement<{ profile: OwnProfileSnapshot }>>;
+  leaderboard: () => Promise<Acknowledgement<{ leaderboard: LeaderboardSnapshot }>>;
   /** Sends a command with any arguments, unchecked by the event types, as no well-behaved client would. */
   sendUnchecked: (event: keyof ClientToServerEvents, ...args: unknown[]) => void;
   /** Closes the connection, like closing the tab. */
@@ -259,6 +261,7 @@ export const startServer = async (
         changeSettings: (changed) => socket.emitWithAck("changeSettings", changed),
         playerProfile: (player) => socket.emitWithAck("playerProfile", player),
         ownProfile: () => socket.emitWithAck("ownProfile"),
+        leaderboard: () => socket.emitWithAck("leaderboard"),
         sendUnchecked: (event, ...args) => {
           (socket.emit as (event: string, ...args: unknown[]) => void)(event, ...args);
         },
