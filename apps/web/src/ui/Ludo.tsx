@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { LucideProvider } from "lucide-react";
 import type { SnapshotBoard } from "@ludo/shared";
+import { keepSessionAlive } from "./accounts";
 import { track } from "./analytics";
 import { BalanceContext } from "./balance";
 import BoardScreen from "./BoardScreen";
@@ -52,6 +53,10 @@ export default function Ludo() {
   const { theme } = useSettings();
   // The tab open outside a Game. It's not in the address, which stays as it is.
   const [tab, setTab] = useState<Tab>("play");
+
+  useEffect(() => {
+    keepSessionAlive();
+  }, []);
 
   const openTab = (opened: Tab) => {
     setTab(opened);
