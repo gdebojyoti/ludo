@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import type { TLSSocket } from "node:tls";
 
-import { playerNameMaxLength } from "@ludo/shared";
+import { playerNameMaxLength, type HandshakeAuth } from "@ludo/shared";
 import type { Server } from "socket.io";
 
 import { sessionTokenIn, type CheckSession, type SessionAccount } from "./sessions.js";
@@ -32,8 +32,11 @@ export interface AccountCheck {
   sessionCookieName: string;
   /** Checks a Session, by its token. Without one, every browser is a Guest. */
   checkSession?: CheckSession;
-  /** Records that Ludo has seen the Account. */
-  markSeen: (accountId: string) => Promise<unknown>;
+  /**
+   * Records that Ludo has seen the Account, and whether the web app said it was created to claim the Game just
+   * finished (see `HandshakeAuth`).
+   */
+  markSeen: (accountId: string, claimGame: boolean) => Promise<unknown>;
 }
 
 /**
@@ -57,7 +60,8 @@ export const identifyPlayers = (io: Server<any, any, any, PlayerData>, accountCh
     const playerId = issuedIds.get(socket.request) ?? readCookie(socket.request);
     if (!playerId) return next(new Error("No player ID"));
     socket.data.playerId = playerId;
-    socket.data.account = await findAccount(socket.request, accountCheck);
+    const auth: Partial<Record<keyof HandshakeAuth, unknown>> = socket.handshake.auth;
+    socket.data.account = await findAccount(socket.request, accountCheck, auth.claimGame === true);
     next();
   });
 };
@@ -70,13 +74,14 @@ export const identifyPlayers = (io: Server<any, any, any, PlayerData>, accountCh
 const findAccount = async (
   request: IncomingMessage,
   { sessionCookieName, checkSession, markSeen }: AccountCheck,
+  claimGame: boolean,
 ): Promise<PlayerAccount | null> => {
   const token = sessionTokenIn(request.headers.cookie, sessionCookieName);
   if (!token || !checkSession) return null;
   try {
     const sessionAccount = await checkSession(token);
     if (!sessionAccount) return null;
-    await markSeen(sessionAccount.accountId);
+    await markSeen(sessionAccount.accountId, claimGame);
     return toPlayerAccount(sessionAccount);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);

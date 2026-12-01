@@ -41,6 +41,7 @@ const aiRolled = (roll: number, aiTokens: TokenPosition[], ginnysTokens: TokenPo
     },
     earnings: null,
     payout: null,
+    claimable: false,
   };
   return boardView(game);
 };

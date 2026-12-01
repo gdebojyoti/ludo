@@ -45,7 +45,9 @@ describe("the Host starting the Game", () => {
     const board = {
       seats, turn: 0, rolled: false, lastRoll: null, lastMove: null, moves: [], extraRoll: false, winner: null,
     };
-    const game = { mode: "classic", state: "playing", gameCode: null, players, earnings: null, payout: null };
+    const game = {
+      mode: "classic", state: "playing", gameCode: null, players, earnings: null, payout: null, claimable: false,
+    };
     expect(await host.nextMessage()).toEqual({
       event: "game",
       game: { ...game, isHost: true, board: { ...board, seat: 0 } },

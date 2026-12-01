@@ -15,8 +15,8 @@ afterEach(async () => {
 /** What the server first sends the Player when they open a new tab. */
 const messageOnReturn = async (player: Player) => (await player.connect()).nextMessage();
 
-/** What a Game shows before it's won: no earnings, and no payout. */
-const notWon = { earnings: null, payout: null };
+/** What a Game shows before it's won: no earnings, no payout, and nothing to claim. */
+const notWon = { earnings: null, payout: null, claimable: false };
 
 describe("connecting", () => {
   it("tells a Player with no active Game that they have none", async () => {
@@ -43,6 +43,7 @@ describe("creating a Game", () => {
         board: null,
         earnings: null,
         payout: null,
+        claimable: false,
       },
     });
   });
@@ -455,6 +456,7 @@ describe("the Host Leaving the Lobby", () => {
         board: null,
         earnings: null,
         payout: null,
+        claimable: false,
       },
     };
     expect(await host.nextMessage()).toEqual(cancelled);
@@ -481,6 +483,7 @@ describe("the Host Leaving the Lobby", () => {
         board: null,
         earnings: null,
         payout: null,
+        claimable: false,
       },
     });
     expect(await joiner.createGame("Ginny Weasley")).toMatchObject({ ok: true, game: { state: "lobby" } });

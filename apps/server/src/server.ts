@@ -1,6 +1,6 @@
 import { createServer, type Server as HttpServer } from "node:http";
 
-import { economyConfig, type EconomyConfig } from "@ludo/shared";
+import { economyConfig, signUpBonusFor, type EconomyConfig } from "@ludo/shared";
 import express from "express";
 import { Server } from "socket.io";
 
@@ -84,7 +84,7 @@ export const createGameServer = (config: Config, options: GameServerOptions = {}
   identifyPlayers(io, {
     sessionCookieName: config.sessionCookieName,
     checkSession: options.checkSession,
-    markSeen: (accountId) => accounts.markSeen(accountId, economy.signUpBonus, now()),
+    markSeen: (accountId, claimGame) => accounts.markSeen(accountId, signUpBonusFor(claimGame, economy), now()),
   });
   io.on("connection", (socket) => {
     // Every command expects a reply. One sent without a callback for it would crash the server when answered,

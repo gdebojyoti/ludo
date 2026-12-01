@@ -2,7 +2,7 @@
 // set. The rules that use it are tested with values of their own, in ../economy.test.ts.
 import { describe, expect, it } from "vitest";
 
-import type { PlayerCount, Prize } from "../economy.js";
+import { payout, type PlayerCount, type Prize } from "../economy.js";
 import { gameModes } from "../rules.js";
 import { economyConfig } from "./economy.js";
 
@@ -25,7 +25,31 @@ const everyPrize: Array<[string, Prize]> = [
     [`${mode}, Token Home bonus`, payouts[mode].tokenHomeBonus],
   ]),
   ["Sign-up bonus", economyConfig.signUpBonus],
+  ["claim's extra", economyConfig.claimExtra],
 ];
+
+// More Captures than one Player makes in a Game in practice. A Game has no fixed limit on Captures, so the most it pays
+// is worked out for this many.
+const mostCaptures = 30;
+
+/**
+ * The most Coins, and the most XP, any one Game pays a Player: the winner's, against humans, with every Token Home and
+ * `mostCaptures` Captures, in each Game mode and for each number of Players.
+ */
+const mostAnyGamePays = () => {
+  const winners = gameModes.flatMap((mode) => playerCounts.map((players) => payout({
+    mode,
+    players,
+    standing: 1,
+    left: false,
+    againstHumans: true,
+    turnsPlayed: 100,
+    endedByForfeit: false,
+    captures: mostCaptures,
+    tokensHome: 4,
+  }, economyConfig)));
+  return { coins: Math.max(...winners.map(({ coins }) => coins)), xp: Math.max(...winners.map(({ xp }) => xp)) };
+};
 
 describe("the economy config", () => {
   it.each(everyPrize)("pays whole numbers of Coins and XP, never fewer than none: %s", (_, { coins, xp }) => {
@@ -72,6 +96,13 @@ describe("the economy config", () => {
 
   it("takes a whole number of XP, at least 1, for each Level", () => {
     expect(Number.isInteger(economyConfig.xpPerLevel) && economyConfig.xpPerLevel >= 1).toBe(true);
+  });
+
+  it("adds more for a claim than any one Game pays, in Coins and in XP (ADR-0012)", () => {
+    const most = mostAnyGamePays();
+
+    expect(economyConfig.claimExtra.coins).toBeGreaterThan(most.coins);
+    expect(economyConfig.claimExtra.xp).toBeGreaterThan(most.xp);
   });
 
   it("resets the Coin cap at 00:00 IST, 5 hours 30 minutes ahead of UTC (ADR-0012)", () => {

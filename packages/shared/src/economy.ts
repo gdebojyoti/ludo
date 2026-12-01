@@ -28,6 +28,11 @@ export interface EconomyConfig {
   dailyReset: { utcOffsetMinutes: number };
   /** What an Account gets, once, the first time Ludo sees it. Its Coins are outside the Coin cap. */
   signUpBonus: Prize;
+  /**
+   * What the Sign-up bonus adds for an Account created to claim the Game just finished, from its Result screen. More
+   * than any one Game pays, so a claim always gives more than the Game would have, without paying the Game itself.
+   */
+  claimExtra: Prize;
   /** The XP each Level takes, the same for every one, from Level 1 at no XP. */
   xpPerLevel: number;
 }
@@ -94,6 +99,15 @@ export const payoutReason = (player: PayoutFor, economy: EconomyConfig): PayoutR
   if (player.endedByForfeit && player.turnsPlayed < economy.minTurnsBeforeForfeitPays) return "endedEarly";
   if (!player.againstHumans) return "onlyAiOpponents";
   return null;
+};
+
+/**
+ * The Sign-up bonus an Account gets the first time Ludo sees it, with the claim's extra if it was created to claim the
+ * Game just finished (ADR-0012).
+ */
+export const signUpBonusFor = (claimGame: boolean, { signUpBonus, claimExtra }: EconomyConfig): Prize => {
+  if (!claimGame) return signUpBonus;
+  return { coins: signUpBonus.coins + claimExtra.coins, xp: signUpBonus.xp + claimExtra.xp };
 };
 
 /** An Account's Level, worked out from all the XP it has. */

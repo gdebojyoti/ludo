@@ -21,7 +21,7 @@ export default function GuestOffer({ standing, payout }: Props) {
       </div>
       <EarnedAmounts earned={payout} onCard />
       <p className="m-0 text-sm leading-[1.45] text-ludo-ink-muted">{resultMessages.claim}</p>
-      <SignIn onCard pitch={resultMessages.claimFinePrint} />
+      <SignIn onCard pitch={resultMessages.claimFinePrint} claimGame />
     </section>
   );
 }

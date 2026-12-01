@@ -6,6 +6,7 @@ export type {
   EarningsSnapshot,
   GameSnapshot,
   GameState,
+  HandshakeAuth,
   PayoutSnapshot,
   Move,
   RejectionReason,
@@ -27,7 +28,7 @@ export type {
   Prize,
 } from "./economy.js";
 export { economyConfig } from "./config/economy.js";
-export { dayEndsAt, dayStartedAt, levelOf, payout, payoutReason } from "./economy.js";
+export { dayEndsAt, dayStartedAt, levelOf, payout, payoutReason, signUpBonusFor } from "./economy.js";
 export { captureReturnFor, movePlaysOutFor, restFor, rollPlaysOutFor, stepEvery, tumbleFor } from "./playout.js";
 export { randomPlayerName } from "./player-names.js";
 export type { Settings, Theme } from "./settings.js";
