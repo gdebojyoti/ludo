@@ -1,6 +1,6 @@
 import { Lock, Shirt } from "lucide-react";
 import { economyConfig, levelOf, type OwnProfileSnapshot, type Prize } from "@ludo/shared";
-import lightningFrame from "../cosmetics/backgrounds.gallery_mls_yellowframe.png";
+import lightningFrame from "../cosmetics/avatar frames/_test/backgrounds.gallery_mls_yellowframe.png";
 import Avatar from "./Avatar";
 import { profileMessages } from "./messages";
 import { placeholderProfile, showPlaceholderProfile } from "./profilePlaceholder";
