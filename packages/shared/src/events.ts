@@ -87,6 +87,8 @@ export interface Earnings {
   coinsHeldBack: number;
   /** How many more Coins the Account can earn from Games today, before the Coin cap resets. */
   coinCapLeft: number;
+  /** The Account's Coin balance and all the XP it has, once the Game paid it, this Game's Coins and XP included. */
+  balance: Prize;
 }
 
 /** The Board as one Player sees it. */
@@ -286,4 +288,11 @@ export interface ServerToClientEvents {
    * again whenever the Account's settings change, on any browser.
    */
   account: (account: AccountSnapshot | null) => void;
+  /**
+   * The Coin balance of the Account the browser is signed in to, and all the XP it has, sent as soon as the tab
+   * connects, after the Account and before its Game, and to every tab signed in to it, on every browser, whenever a Game
+   * pays it, before the Game that says what it earned. Null if they can't be read, such as while the database is down.
+   * Never sent to a Guest.
+   */
+  balance: (balance: Prize | null) => void;
 }

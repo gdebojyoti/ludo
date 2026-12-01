@@ -1,5 +1,6 @@
 import { useId, useRef } from "react";
 import { User } from "lucide-react";
+import type { Prize } from "@ludo/shared";
 import AccountProfile from "./AccountProfile";
 import { track } from "./analytics";
 import Button from "./Button";
@@ -9,12 +10,14 @@ import { tabMessages } from "./messages";
 
 interface Props {
   playerName: string;
+  /** The Account's Coin balance and all its XP; undefined until the server has sent them, or if it couldn't read them. */
+  balance: Prize | undefined;
 }
 
 // For a signed-in Player, on the desktop Start screen, which has no Profile tab: drawn as Settings is, and opening their
 // Profile in a dialog over the screen, on the page's colours, as the tab is on phones. It scrolls inside when it's
 // taller than the window. A tap on the scrim, outside it, closes it, as does Escape.
-export default function ProfileButton({ playerName }: Props) {
+export default function ProfileButton({ playerName, balance }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
@@ -43,10 +46,10 @@ export default function ProfileButton({ playerName }: Props) {
       >
         <div className="flex h-15 items-center justify-between gap-3 pr-4 pl-5">
           <h2 id={titleId} className="m-0 font-ludo-display text-[26px] font-normal">{tabMessages.tabs.profile}</h2>
-          <CoinBalance />
+          <CoinBalance coins={balance?.coins} />
         </div>
         <div className="px-5 pt-3 pb-7">
-          <AccountProfile playerName={playerName} />
+          <AccountProfile playerName={playerName} balance={balance} />
         </div>
       </dialog>
     </>

@@ -1,12 +1,13 @@
 import { House, Swords, Trophy, type LucideIcon } from "lucide-react";
 import type { profileMessages } from "./messages";
 
-// PLACEHOLDER: what a signed-in Player's Profile shows, made up, until the server sends the real thing (#57). Only the
-// Player name is real. Everything here goes once Coins, XP, stats, Achievements, Rivals and the Locker exist.
+// PLACEHOLDER: what a signed-in Player's Profile shows, made up, until the server sends the real thing (#57). The
+// Player name, Coins, XP and their own Level are real, and not here. Everything here goes once titles, other Players'
+// Levels, stats, Achievements, Rivals and the Locker exist.
 
 /**
- * Whether a signed-in Player's Profile shows the made-up data below, its Coins included, to see how it looks. Set by
- * hand: false shows that the Profile is coming soon, as Players should see it until it's real.
+ * Whether a signed-in Player's Profile shows the made-up data below, to see how it looks. Set by hand: false shows that
+ * the rest of the Profile is coming soon, as Players should see it until it's real.
  */
 export const showPlaceholderProfile = false;
 
@@ -66,11 +67,8 @@ export const placeholderOtherProfile: PlayerProfile = {
 
 /** The viewer's own Profile, as the Profile tab and their own sheet show it. */
 export const placeholderProfile = {
-  coins: 1240,
   supporter: true,
   level: 12,
-  xp: 460,
-  xpForNextLevel: 500,
   stats: {
     classic: { played: 48, won: 17, captures: 96, tokensHome: 121 },
     oneKillWin: { played: 22, won: 9, captures: 31, tokensHome: 0 },

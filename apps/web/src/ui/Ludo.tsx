@@ -25,6 +25,7 @@ export default function Ludo() {
   const {
     status,
     account,
+    balance,
     game,
     error,
     notice,
@@ -43,6 +44,8 @@ export default function Ludo() {
   const shownName = account?.playerName ?? playerName;
   // Undefined until the server says.
   const signedIn = account === undefined ? undefined : account !== null;
+  // The Account's Coins and XP, which show nothing until they're known.
+  const knownBalance = balance ?? undefined;
   // The won Game's Board, once its last Move has played out, so its result can be shown.
   const [playedOutBoard, setPlayedOutBoard] = useState<SnapshotBoard>();
   const { theme } = useSettings();
@@ -113,7 +116,9 @@ export default function Ludo() {
   const tabScreen = () => {
     const back = () => setTab("play");
     if (tab === "settings") return <SettingsScreen signedIn={signedIn} onBack={back} />;
-    if (tab === "profile") return <ProfileScreen playerName={shownName} signedIn={signedIn} onBack={back} />;
+    if (tab === "profile") {
+      return <ProfileScreen playerName={shownName} signedIn={signedIn} balance={knownBalance} onBack={back} />;
+    }
     if (tab !== "play") return <ComingSoonScreen tab={tab} onBack={back} />;
     return (
       <StartScreen
@@ -121,6 +126,7 @@ export default function Ludo() {
         waiting={game === undefined}
         playerName={shownName}
         signedIn={signedIn}
+        balance={knownBalance}
         disabled={busy}
         error={error}
         initialGameCode={gameCodeFromLink}

@@ -1,12 +1,14 @@
 import Coin from "./Coin";
 import { profileMessages } from "./messages";
-import { placeholderProfile, showPlaceholderProfile } from "./profilePlaceholder";
 
-// The Player's Coins, beside the Profile's title, from placeholder data for now (profilePlaceholder.ts): none while the
-// placeholder is switched off.
-export default function CoinBalance() {
-  if (!showPlaceholderProfile) return null;
-  const { coins } = placeholderProfile;
+interface Props {
+  /** The Account's Coin balance; nothing is shown until the server has sent it, or if it couldn't read it. */
+  coins: number | undefined;
+}
+
+// The Player's Coins, beside the Profile's title.
+export default function CoinBalance({ coins }: Props) {
+  if (coins === undefined) return null;
   return (
     <span
       className="inline-flex h-9 items-center gap-2 rounded-full bg-ludo-on-page/8 pr-3.5 pl-[9px] text-[15px] font-bold

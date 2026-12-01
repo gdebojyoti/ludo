@@ -126,47 +126,87 @@ describe.each([
       expect(await store().findBalance(accountId)).toEqual({ coins: 20, xp: 130 });
     });
 
-    it("says what was earned, and how much of the Coin cap is left", async () => {
-      expect(await pay(randomUUID(), 20, 100)).toEqual({ coins: 20, xp: 100, coinsHeldBack: 0, coinCapLeft: 30 });
+    it("says what was earned, how much of the Coin cap is left, and the balance with it", async () => {
+      expect(await pay(randomUUID(), 20, 100)).toEqual({
+        coins: 20,
+        xp: 100,
+        coinsHeldBack: 0,
+        coinCapLeft: 30,
+        balance: { coins: 20, xp: 100 },
+      });
     });
 
     it("holds back the Coins past the cap, but none of the XP", async () => {
       const accountId = randomUUID();
       await pay(accountId, 40, 100);
 
-      expect(await pay(accountId, 20, 100)).toEqual({ coins: 10, xp: 100, coinsHeldBack: 10, coinCapLeft: 0 });
-      expect(await pay(accountId, 20, 100)).toEqual({ coins: 0, xp: 100, coinsHeldBack: 20, coinCapLeft: 0 });
+      expect(await pay(accountId, 20, 100)).toEqual({
+        coins: 10,
+        xp: 100,
+        coinsHeldBack: 10,
+        coinCapLeft: 0,
+        balance: { coins: 50, xp: 200 },
+      });
+      expect(await pay(accountId, 20, 100)).toEqual({
+        coins: 0,
+        xp: 100,
+        coinsHeldBack: 20,
+        coinCapLeft: 0,
+        balance: { coins: 50, xp: 300 },
+      });
       expect(await store().findBalance(accountId)).toEqual({ coins: 50, xp: 300 });
     });
 
-    it("counts only Coins earned since the day started towards the cap", async () => {
+    it("counts only Coins earned since the day started towards the cap, but every Coin in the balance", async () => {
       const accountId = randomUUID();
       await pay(accountId, 40, 100, { at: yesterday });
 
-      expect(await pay(accountId, 40, 100)).toEqual({ coins: 40, xp: 100, coinsHeldBack: 0, coinCapLeft: 10 });
+      expect(await pay(accountId, 40, 100)).toEqual({
+        coins: 40,
+        xp: 100,
+        coinsHeldBack: 0,
+        coinCapLeft: 10,
+        balance: { coins: 80, xp: 200 },
+      });
     });
 
-    it("doesn't count the Sign-up bonus towards the cap", async () => {
+    it("doesn't count the Sign-up bonus towards the cap, but does in the balance", async () => {
       const accountId = randomUUID();
       await store().markSeen(accountId, signUpBonus, new Date(morning));
 
-      expect(await pay(accountId, 40, 100)).toEqual({ coins: 40, xp: 100, coinsHeldBack: 0, coinCapLeft: 10 });
+      expect(await pay(accountId, 40, 100)).toEqual({
+        coins: 40,
+        xp: 100,
+        coinsHeldBack: 0,
+        coinCapLeft: 10,
+        balance: { coins: 140, xp: 150 },
+      });
     });
 
     it("records nothing for a Game that paid nothing, but still says what's left of the cap", async () => {
       const accountId = randomUUID();
       await pay(accountId, 20, 100);
 
-      expect(await pay(accountId, 0, 0)).toEqual({ coins: 0, xp: 0, coinsHeldBack: 0, coinCapLeft: 30 });
+      expect(await pay(accountId, 0, 0)).toEqual({
+        coins: 0,
+        xp: 0,
+        coinsHeldBack: 0,
+        coinCapLeft: 30,
+        balance: { coins: 20, xp: 100 },
+      });
       expect(await store().findLedger(accountId)).toHaveLength(1);
     });
 
-    it("pays two Games at the same moment within the cap together", async () => {
+    it("pays two Games at the same moment within the cap together, as one after the other", async () => {
       const accountId = randomUUID();
 
       const earned = await Promise.all([pay(accountId, 40, 100), pay(accountId, 40, 100)]);
 
       expect(earned.map(({ coins }) => coins).toSorted()).toEqual([10, 40]);
+      expect(earned.map(({ balance }) => balance).toSorted((one, other) => one.xp - other.xp)).toEqual([
+        { coins: 40, xp: 100 },
+        { coins: 50, xp: 200 },
+      ]);
       expect(await store().findBalance(accountId)).toEqual({ coins: 50, xp: 200 });
     });
 
@@ -185,7 +225,13 @@ describe.each([
       const game = { accountId, gameId: randomUUID(), againstHumans: true, coins: 20, xp: 100, at: new Date(morning) };
       await store().payForGame(game, cap);
 
-      expect(await store().payForGame(game, cap)).toEqual({ coins: 10, xp: 100, coinsHeldBack: 10, coinCapLeft: 0 });
+      expect(await store().payForGame(game, cap)).toEqual({
+        coins: 10,
+        xp: 100,
+        coinsHeldBack: 10,
+        coinCapLeft: 0,
+        balance: { coins: 50, xp: 200 },
+      });
       expect(await store().findBalance(accountId)).toEqual({ coins: 50, xp: 200 });
     });
 
@@ -193,7 +239,7 @@ describe.each([
       const [one, other] = [randomUUID(), randomUUID()];
       await pay(one, 40, 100);
 
-      expect(await pay(other, 40, 100)).toMatchObject({ coins: 40, coinCapLeft: 10 });
+      expect(await pay(other, 40, 100)).toMatchObject({ coins: 40, coinCapLeft: 10, balance: { coins: 40, xp: 100 } });
       expect(await store().findBalance(other)).toEqual({ coins: 40, xp: 100 });
     });
   });

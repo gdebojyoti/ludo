@@ -1,5 +1,5 @@
 // The Account store in Postgres, in the `ludo` schema's `seen_accounts`, `account_settings` and `ledger` tables.
-import type { Settings } from "@ludo/shared";
+import type { Prize, Settings } from "@ludo/shared";
 import type pg from "pg";
 
 import { capped, recorded, type AccountStore, type LedgerEntry } from "./account-store.js";
@@ -62,7 +62,9 @@ export const createPostgresAccountStore = (pool: pg.Pool): AccountStore => {
         "SELECT coins, xp FROM ledger WHERE account_id = $1 AND source = 'game' AND game_id = $2",
         [pay.accountId, pay.gameId],
       );
-      if (paid) return recorded(pay, paid, earnedToday, cap.coins);
+      if (paid) {
+        return { ...recorded(pay, paid, earnedToday, cap.coins), balance: await balanceOf(client, pay.accountId) };
+      }
       const earnings = capped(pay, earnedToday, cap.coins);
       if (earnings.coins > 0 || earnings.xp > 0) {
         await client.query(
@@ -71,7 +73,8 @@ export const createPostgresAccountStore = (pool: pg.Pool): AccountStore => {
           [pay.accountId, earnings.coins, earnings.xp, pay.gameId, pay.againstHumans, pay.at],
         );
       }
-      return earnings;
+      // Read in the transaction, under the lock, so it has this Game's row, and no Game's paid after it.
+      return { ...earnings, balance: await balanceOf(client, pay.accountId) };
     }),
     findLedger: async (accountId) => {
       const { rows } = await pool.query<LedgerRow>(
@@ -81,16 +84,19 @@ export const createPostgresAccountStore = (pool: pg.Pool): AccountStore => {
       );
       return rows.map(fromLedgerRow);
     },
-    findBalance: async (accountId) => {
-      // `sum` is a bigint, which pg returns as text, as it can be too big for a JavaScript number.
-      const { rows: [row] } = await pool.query<{ coins: number; xp: number }>(
-        `SELECT coalesce(sum(coins), 0)::integer AS coins, coalesce(sum(xp), 0)::integer AS xp FROM ledger
-         WHERE account_id = $1`,
-        [accountId],
-      );
-      return { coins: row?.coins ?? 0, xp: row?.xp ?? 0 };
-    },
+    findBalance: (accountId) => balanceOf(pool, accountId),
   };
+};
+
+/** The Account's Coin balance and all its XP, read through the pool, or through one connection in a transaction. */
+const balanceOf = async (db: pg.Pool | pg.PoolClient, accountId: string): Promise<Prize> => {
+  // `sum` is a bigint, which pg returns as text, as it can be too big for a JavaScript number.
+  const { rows: [row] } = await db.query<Prize>(
+    `SELECT coalesce(sum(coins), 0)::integer AS coins, coalesce(sum(xp), 0)::integer AS xp FROM ledger
+     WHERE account_id = $1`,
+    [accountId],
+  );
+  return { coins: row?.coins ?? 0, xp: row?.xp ?? 0 };
 };
 
 const fromLedgerRow = (row: LedgerRow): LedgerEntry => {

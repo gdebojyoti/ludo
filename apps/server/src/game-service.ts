@@ -159,7 +159,9 @@ export const createGameService = (
   /**
    * Saves the won Game with what each Account in it earned, or that it couldn't be worked out, and sends it to every
    * Player whose newest Game it still is, as each Account's is shown on its Seat. One who has since gone on to another
-   * Game isn't sent it, as it would take the place of that one.
+   * Game isn't sent it, as it would take the place of that one. Each Account paid is sent its new balance first, even
+   * one whose Player has gone on, so every screen showing it has the Game's Coins and XP by the time the Game says
+   * what it earned.
    */
   const showEarnings = oneAtATime(async (game: Game, paid: Map<string, WorkedOutEarnings>) => {
     if (paid.size === 0) return;
@@ -173,6 +175,9 @@ export const createGameService = (
     }
     const withEarnings = { ...game, players };
     await store.save(withEarnings);
+    paid.forEach((earnings, accountId) => {
+      if (earnings.state === "paid") notifier.publishBalance(accountId, earnings.balance);
+    });
     if (recipients.length > 0) notifier.publish(withEarnings, undefined, recipients);
   });
 

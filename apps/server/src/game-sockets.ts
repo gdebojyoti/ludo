@@ -21,7 +21,8 @@ export type GameIo = Server<ClientToServerEvents, ServerToClientEvents, object, 
 
 /**
  * Listens for Players' tabs, and returns whether a Player is Away. `isAiConnected` says whether an AI Player, which
- * has no tabs, is connected through MCP. `accounts` keeps the settings of the Accounts browsers are signed in to.
+ * has no tabs, is connected through MCP. `accounts` keeps the settings and ledgers of the Accounts browsers are signed in
+ * to.
  */
 export const handleGameSockets = (
   io: GameIo,
@@ -59,6 +60,11 @@ export const handleGameSockets = (
   notifier.subscribe((game, leaverId, recipients) => {
     sendToPlayers(game, recipients);
     if (leaverId) io.to(playerRoom(leaverId)).emit("noActiveGame");
+  });
+
+  // Every balance a Game pays an Account reaches every tab signed in to it, on every browser.
+  notifier.subscribeBalances((accountId, balance) => {
+    io.to(accountRoom(accountId)).emit("balance", balance);
   });
 
   io.on("connection", async (socket) => {
@@ -158,9 +164,13 @@ export const handleGameSockets = (
       await gameService.withActiveGame(playerId, (game) => game && sendToPlayers(game));
     });
 
-    // The Account, before the Game, so the tab shows its settings from the start.
+    // The Account and its balance, before the Game, so the tab shows its settings, Coins and XP from the start.
     if (!account) socket.emit("account", null);
-    else socket.emit("account", { playerName: account.playerName, settings: await findSettings(account.accountId) });
+    else {
+      const [settings, balance] = await Promise.all([findSettings(account.accountId), findBalance(account.accountId)]);
+      socket.emit("account", { playerName: account.playerName, settings });
+      socket.emit("balance", balance);
+    }
 
     // A Guest who signed in during a Game stays in it, now known by their Account, and shown by its Player name. That
     // sends the Game to everyone in it, this tab included, which brings them back from Away too.
@@ -186,6 +196,20 @@ export const handleGameSockets = (
       const reason = error instanceof Error ? error.message : String(error);
       console.error(`The settings of Account ${accountId} couldn't be read:`, reason);
       return {};
+    }
+  };
+
+  /**
+   * The Account's Coin balance and all its XP, or null if they can't be read, such as while the database is down, so
+   * the tab shows nothing rather than none.
+   */
+  const findBalance = async (accountId: string) => {
+    try {
+      return await accounts.findBalance(accountId);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      console.error(`The balance of Account ${accountId} couldn't be read:`, reason);
+      return null;
     }
   };
 
