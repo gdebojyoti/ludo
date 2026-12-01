@@ -16,7 +16,8 @@ import { createMemoryGameStore } from "./game-store.js";
 import { identifyPlayers } from "./identity.js";
 import { createAiPlayers } from "./mcp/ai-players.js";
 import { handleGameMcp } from "./mcp/game-mcp.js";
-import type { CheckSession } from "./sessions.js";
+import { createProfiles } from "./profiles.js";
+import type { CheckSession, FindAccountNames } from "./sessions.js";
 
 export interface GameServer {
   httpServer: HttpServer;
@@ -34,6 +35,11 @@ export interface GameServerOptions {
    * it, every Player is a Guest.
    */
   checkSession?: CheckSession;
+  /**
+   * Reads Accounts' Google names from `accounts`, for the Rivals on a Profile: in the shared database in production, and
+   * a fake in tests. Without it, no Rival has a name.
+   */
+  findAccountNames?: FindAccountNames;
   /**
    * What Ludo keeps of the Accounts it has seen, and their settings: Postgres in production. Kept in memory, for as long
    * as the server runs, unless it's given.
@@ -96,9 +102,12 @@ export const createGameServer = (config: Config, options: GameServerOptions = {}
     });
   });
   const notifier = createGameNotifier();
+  const gameResults = options.gameResults ?? createMemoryGameResultStore();
+  const findAccountNames = options.findAccountNames ?? (async () => new Map<string, string>());
+  const profiles = createProfiles(gameResults, accounts, findAccountNames, economy);
   const gameService = createGameService(
     createMemoryGameStore(),
-    options.gameResults ?? createMemoryGameResultStore(),
+    gameResults,
     accounts,
     notifier,
     options.randomInt,
@@ -107,7 +116,7 @@ export const createGameServer = (config: Config, options: GameServerOptions = {}
   );
   // Long enough for a Game that stalls until the Player tells the AI to carry on (ADR-0008).
   const aiPlayers = createAiPlayers(gameService, notifier, options.aiPlayerIdleTimeout ?? 15 * 60_000);
-  const { isAway } = handleGameSockets(io, gameService, notifier, aiPlayers.isConnected, accounts);
+  const { isAway } = handleGameSockets(io, gameService, notifier, aiPlayers.isConnected, accounts, profiles);
   handleDebugGames(app, gameService, isAway);
   handleGameMcp(app, gameService, notifier, aiPlayers, isAway, config.webAppUrl, {
     waitForTurn: options.waitForTurnTimeout ?? 30_000,

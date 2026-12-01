@@ -1,0 +1,202 @@
+import { economyConfig, levelOf, maxRivals, type GameMode, type ModeStats } from "@ludo/shared";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { startServer, type Connection, type Player, type TestServer } from "./testing.js";
+
+let server: TestServer;
+
+beforeEach(async () => {
+  // A clock a second on each time it's read, so each Game ends after the one before.
+  let tick = 0;
+  server = await startServer({ now: () => new Date(Date.UTC(2026, 11, 1) + tick++ * 1000) });
+});
+
+afterEach(async () => {
+  await server.close();
+});
+
+/** A new browser, signed in to a new Account with this Google name. */
+const signedIn = (name: string): Player => {
+  const player = server.createPlayer();
+  player.signIn({ name });
+  return player;
+};
+
+/**
+ * A Game following `mode` between these Players, the first its Host, each joining in turn, won by the one at `winner`
+ * in that order once every other Player Leaves. Returns a tab of each, in the same order. Ended before any Turn was
+ * played, it pays nothing, so each Account's XP stays its Sign-up bonus.
+ */
+const playedGame = async (players: Player[], winner: number, mode: GameMode = "classic") => {
+  const tabs = await inLobby(players, mode);
+  await tabs[0]?.startGame();
+  for (const [index, tab] of tabs.entries()) if (index !== winner) await tab.leaveGame();
+  return tabs;
+};
+
+/** A tab of each of these Players, in the Lobby of a new Game following `mode`, the first its Host. */
+const inLobby = async (players: Player[], mode: GameMode = "classic"): Promise<Connection[]> => {
+  const [hostPlayer, ...joiners] = players;
+  const { host, gameCode } = await server.hostInLobby({ ...(hostPlayer && { player: hostPlayer }), mode });
+  const tabs = [host];
+  for (const player of joiners) tabs.push(await server.playerInLobby(gameCode, { player }));
+  return tabs;
+};
+
+/** The Level of an Account with only its Sign-up bonus's XP. */
+const newLevel = levelOf(economyConfig.signUpBonus.xp, economyConfig).level;
+
+const none: ModeStats = { played: 0, won: 0, captures: 0, tokensHome: 0 };
+
+describe("a Player's Profile, opened from their Player in the viewer's Game", () => {
+  it("has the Account's Level, its stats in each Game mode, and the viewer's record against it", async () => {
+    const luna = signedIn("Luna Lovegood");
+    const ginny = signedIn("Ginny Weasley");
+    await playedGame([luna, ginny], 0);
+    await playedGame([luna, ginny], 1, "oneKillWin");
+    await playedGame([ginny, luna], 0, "oneKillWin");
+    const [lunaTab] = await inLobby([luna, ginny]);
+
+    // Ginny, second in the Lobby.
+    expect(await lunaTab?.playerProfile({ player: 1 })).toEqual({
+      ok: true,
+      profile: {
+        level: newLevel,
+        stats: { classic: { ...none, played: 1 }, oneKillWin: { ...none, played: 2, won: 2 } },
+        record: { wins: 1, losses: 2 },
+      },
+    });
+  });
+
+  it("finds a Player by their Seat once the Game has started, a Player who Left too, on its Result screen", async () => {
+    const luna = signedIn("Luna Lovegood");
+    const ginny = signedIn("Ginny Weasley");
+
+    const [lunaTab] = await playedGame([luna, ginny], 0);
+
+    // Two Players sit opposite each other, in Seats 0 and 2.
+    expect(await lunaTab?.playerProfile({ seat: 2 })).toMatchObject({
+      ok: true,
+      profile: { stats: { classic: { ...none, played: 1 } }, record: { wins: 1, losses: 0 } },
+    });
+  });
+
+  it("has no record on the viewer's own, or for a viewer who's a Guest", async () => {
+    const luna = signedIn("Luna Lovegood");
+    await playedGame([luna, signedIn("Ginny Weasley")], 0);
+    const [lunaTab, guestTab] = await inLobby([luna, server.createPlayer()]);
+
+    expect(await lunaTab?.playerProfile({ player: 0 })).toMatchObject({ ok: true, profile: { record: null } });
+    expect(await guestTab?.playerProfile({ player: 0 })).toMatchObject({
+      ok: true,
+      profile: { stats: { classic: { ...none, played: 1, won: 1 } }, record: null },
+    });
+  });
+
+  it("counts a Game neither Account won as neither a win nor a loss", async () => {
+    const luna = signedIn("Luna Lovegood");
+    const ginny = signedIn("Ginny Weasley");
+    // Neville, a Guest, wins.
+    await playedGame([luna, ginny, server.createPlayer()], 2);
+    const [lunaTab] = await inLobby([luna, ginny]);
+
+    expect(await lunaTab?.playerProfile({ player: 1 })).toMatchObject({
+      ok: true,
+      profile: { stats: { classic: { ...none, played: 1 } }, record: { wins: 0, losses: 0 } },
+    });
+  });
+
+  it("is refused for a Guest, an AI Player, or a Player the Game doesn't have", async () => {
+    const { host, gameCode } = await server.hostInLobby({ player: signedIn("Luna Lovegood") });
+    await server.playerInLobby(gameCode);
+    const ai = await server.connectAi();
+    expect((await ai.joinGame(gameCode)).isError).toBe(false);
+    const noProfile = { ok: false, reason: "noProfile" };
+
+    // The Guest, the AI Player, and nobody.
+    expect(await host.playerProfile({ player: 1 })).toEqual(noProfile);
+    expect(await host.playerProfile({ player: 2 })).toEqual(noProfile);
+    expect(await host.playerProfile({ player: 3 })).toEqual(noProfile);
+    // No Seats in the Lobby.
+    expect(await host.playerProfile({ seat: 0 })).toEqual(noProfile);
+  });
+
+  it("is refused for an empty Seat", async () => {
+    const [lunaTab] = await inLobby([signedIn("Luna Lovegood"), signedIn("Ginny Weasley")]);
+    await lunaTab?.startGame();
+
+    // Two Players sit in Seats 0 and 2, so Seat 1 is empty.
+    expect(await lunaTab?.playerProfile({ seat: 1 })).toEqual({ ok: false, reason: "noProfile" });
+  });
+
+  it("is refused to a Player with no Game", async () => {
+    const tab = await server.playerWithNoGame(signedIn("Luna Lovegood"));
+
+    expect(await tab.playerProfile({ player: 0 })).toEqual({ ok: false, reason: "noProfile" });
+  });
+
+  it("is refused for anything that isn't a Player in a Game", async () => {
+    const [lunaTab] = await inLobby([signedIn("Luna Lovegood"), signedIn("Ginny Weasley")]);
+    const replies = [null, 1, "0", { player: "1" }, { player: 1.5 }, { seat: null }, {}].map((player) => {
+      return new Promise((resolve) => lunaTab?.sendUnchecked("playerProfile", player, resolve));
+    });
+
+    for (const reply of await Promise.all(replies)) expect(reply).toEqual({ ok: false, reason: "noProfile" });
+  });
+});
+
+describe("an Account's own Profile", () => {
+  it("has its stats, and its Rivals by Player name, the most Games together first, then the latest", async () => {
+    const luna = signedIn("Luna Lovegood");
+    const ginny = signedIn("Ginny Weasley");
+    const hermione = signedIn("Hermione Granger");
+    const cho = signedIn("Cho Chang");
+    await playedGame([luna, hermione], 0);
+    await playedGame([luna, ginny], 1);
+    await playedGame([ginny, luna], 1, "oneKillWin");
+    await playedGame([luna, cho], 1);
+    // A Guest and an AI Player are never Rivals.
+    await playedGame([luna, server.createPlayer()], 0);
+    const tab = await server.playerWithNoGame(luna);
+
+    expect(await tab.ownProfile()).toEqual({
+      ok: true,
+      profile: {
+        stats: { classic: { ...none, played: 4, won: 2 }, oneKillWin: { ...none, played: 1, won: 1 } },
+        rivals: [
+          { playerName: "Ginny Weasley", wins: 1, losses: 1 },
+          { playerName: "Cho Chang", wins: 0, losses: 1 },
+          { playerName: "Hermione Granger", wins: 1, losses: 0 },
+        ],
+      },
+    });
+  });
+
+  it(`lists at most ${maxRivals} Rivals`, async () => {
+    const luna = signedIn("Luna Lovegood");
+    for (let rival = 0; rival <= maxRivals; rival++) await playedGame([luna, signedIn(`Rival ${rival}`)], 0);
+    const tab = await server.playerWithNoGame(luna);
+
+    const reply = await tab.ownProfile();
+
+    expect(reply.ok && reply.profile.rivals.map(({ playerName }) => playerName)).toEqual(
+      Array.from({ length: maxRivals }, (_, index) => `Rival ${maxRivals - index}`),
+    );
+  });
+
+  it("has a Rival whose name `accounts` doesn't have with no Player name", async () => {
+    await server.close();
+    server = await startServer({ findAccountNames: async () => new Map() });
+    const luna = signedIn("Luna Lovegood");
+    await playedGame([luna, signedIn("Ginny Weasley")], 0);
+    const tab = await server.playerWithNoGame(luna);
+
+    expect(await tab.ownProfile()).toMatchObject({ ok: true, profile: { rivals: [{ playerName: null }] } });
+  });
+
+  it("is refused to a Guest", async () => {
+    const tab = await server.playerWithNoGame();
+
+    expect(await tab.ownProfile()).toEqual({ ok: false, reason: "notSignedIn" });
+  });
+});

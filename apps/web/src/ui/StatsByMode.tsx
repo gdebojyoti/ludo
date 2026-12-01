@@ -1,22 +1,16 @@
 import { useState } from "react";
+import { gameModes, type GameMode, type ModeStats } from "@ludo/shared";
 import { modeMessages, profileMessages } from "./messages";
-import type { ModeStats, StatsMode } from "./profilePlaceholder";
 
 interface Props {
-  stats: Record<StatsMode, ModeStats>;
+  stats: Record<GameMode, ModeStats>;
   /** On a card, as in a Player's sheet; otherwise on the page, as on the Profile. */
   onCard?: boolean;
 }
 
-const statsModes: { mode: StatsMode; name: string }[] = [
-  { mode: "classic", name: modeMessages.modes.classic.name },
-  { mode: "oneKillWin", name: modeMessages.modes.oneKillWin.name },
-  { mode: "houseRules", name: profileMessages.houseRules },
-];
-
 // A Player's stats, for one Game mode at a time, chosen above them: Classic at first.
 export default function StatsByMode({ stats, onCard = false }: Props) {
-  const [mode, setMode] = useState<StatsMode>("classic");
+  const [mode, setMode] = useState<GameMode>("classic");
   const shown = stats[mode];
   const look = onCard
     ? {
@@ -39,11 +33,11 @@ export default function StatsByMode({ stats, onCard = false }: Props) {
   return (
     <div className="flex flex-col gap-2.5">
       <div
-        className={`grid grid-cols-3 rounded-xl border p-1 ${look.modes}`}
+        className={`grid grid-cols-2 rounded-xl border p-1 ${look.modes}`}
         role="group"
         aria-label={profileMessages.statsModes}
       >
-        {statsModes.map(({ mode: option, name }) => (
+        {gameModes.map((option) => (
           <button
             key={option}
             type="button"
@@ -53,7 +47,7 @@ export default function StatsByMode({ stats, onCard = false }: Props) {
             aria-pressed={option === mode}
             onClick={() => setMode(option)}
           >
-            {name}
+            {modeMessages.modes[option].name}
           </button>
         ))}
       </div>

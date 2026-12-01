@@ -1,10 +1,12 @@
-import type { SnapshotSeat } from "@ludo/shared";
+import type { Seat, SnapshotSeat } from "@ludo/shared";
 import { boardMessages, commonMessages } from "./messages";
 import PlayerAvatar from "./PlayerAvatar";
 import { seatView } from "./seatView";
 
 interface Props {
   seat: SnapshotSeat;
+  /** The Seat's number. */
+  seatNumber: Seat;
   /** How many Seats clockwise from the viewer's this Seat is, which sets its colour. */
   seatsFromViewer: number;
   /** Cards on the right mirror those on the left, with the avatar on the right. */
@@ -14,7 +16,7 @@ interface Props {
   detail: string;
 }
 
-export default function PlayerCard({ seat, seatsFromViewer, mirrored, isTurn, detail }: Props) {
+export default function PlayerCard({ seat, seatNumber, seatsFromViewer, mirrored, isTurn, detail }: Props) {
   const { playerName, left, away } = seat;
   const direction = mirrored ? "flex-row-reverse text-right" : "";
 
@@ -49,6 +51,7 @@ export default function PlayerCard({ seat, seatsFromViewer, mirrored, isTurn, de
       }`}
     >
       <PlayerAvatar
+        player={{ seat: seatNumber }}
         playerName={playerName}
         colours={seatView(seatsFromViewer)}
         ringed={isTurn}

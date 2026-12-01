@@ -15,6 +15,9 @@ import type {
   GameMode,
   GameSnapshot,
   HandshakeAuth,
+  OwnProfileSnapshot,
+  PlayerInGame,
+  ProfileSnapshot,
   Prize,
   ServerToClientEvents,
   Settings,
@@ -60,6 +63,8 @@ export interface Connection {
   roll: () => Promise<Acknowledgement>;
   move: (token: number) => Promise<Acknowledgement>;
   changeSettings: (changed: Partial<Settings>) => Promise<Acknowledgement>;
+  playerProfile: (player: PlayerInGame) => Promise<Acknowledgement<{ profile: ProfileSnapshot }>>;
+  ownProfile: () => Promise<Acknowledgement<{ profile: OwnProfileSnapshot }>>;
   /** Sends a command with any arguments, unchecked by the event types, as no well-behaved client would. */
   sendUnchecked: (event: keyof ClientToServerEvents, ...args: unknown[]) => void;
   /** Closes the connection, like closing the tab. */
@@ -184,8 +189,10 @@ export const startServer = async (
   const { sessionCookieName = localSessionCookieName, devSettings = devSettingsOff } = config;
   const resultStore = createMemoryGameResultStore();
   const accountStore = createMemoryAccountStore();
-  // The fake of `accounts`: each Session's token, and the Account it's for.
+  // The fake of `accounts`: each Session's token, and the Account it's for, and the Google name of each Account a browser
+  // has signed in to, kept when its Session ends.
   const sessions = new Map<string, SessionAccount>();
+  const accountNames = new Map<string, string>();
   const server = createGameServer(
     { port: 0, webOrigins: [webOrigin], webAppUrl, databaseUrl: null, sessionCookieName, devSettings },
     // AI Players act at once, unless a test is about their pace.
@@ -194,6 +201,9 @@ export const startServer = async (
       gameResults: resultStore,
       accounts: accountStore,
       checkSession: async (token) => sessions.get(token),
+      findAccountNames: async (accountIds) => {
+        return new Map([...accountNames].filter(([accountId]) => accountIds.includes(accountId)));
+      },
       ...options,
     },
   );
@@ -247,6 +257,8 @@ export const startServer = async (
         roll: () => socket.emitWithAck("roll"),
         move: (token) => socket.emitWithAck("move", token),
         changeSettings: (changed) => socket.emitWithAck("changeSettings", changed),
+        playerProfile: (player) => socket.emitWithAck("playerProfile", player),
+        ownProfile: () => socket.emitWithAck("ownProfile"),
         sendUnchecked: (event, ...args) => {
           (socket.emit as (event: string, ...args: unknown[]) => void)(event, ...args);
         },
@@ -265,6 +277,7 @@ export const startServer = async (
     const signIn = ({ accountId = randomUUID(), name }: { accountId?: string; name: string }) => {
       sessionToken = randomUUID();
       sessions.set(sessionToken, { accountId, name });
+      accountNames.set(accountId, name);
       // As `accounts` sets it: the token and a signature, URL-encoded, which turns the signature's `+`, `/` and `=`
       // into `%2B`, `%2F` and `%3D`.
       cookieJar.set(sessionCookieName, encodeURIComponent(`${sessionToken}.Zm9v+YmFy/c2ln=`));

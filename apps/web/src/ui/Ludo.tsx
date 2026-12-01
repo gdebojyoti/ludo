@@ -9,6 +9,7 @@ import CancelledScreen from "./CancelledScreen";
 import ComingSoonScreen from "./ComingSoonScreen";
 import LobbyScreen from "./LobbyScreen";
 import NavBar, { type Tab } from "./NavBar";
+import { ProfilesContext } from "./profiles";
 import ProfileScreen from "./ProfileScreen";
 import ResultScreen from "./ResultScreen";
 import SettingsScreen from "./SettingsScreen";
@@ -40,6 +41,7 @@ export default function Ludo() {
     roll,
     move,
     backToStart,
+    profileRequests,
   } = useGameServer(playerName);
   const noticeMessage = notice && noticeMessages[notice];
   // A Player signed in to an Account plays by its Player name, from Google, which the server enters them by.
@@ -155,7 +157,9 @@ export default function Ludo() {
           <Snowfall />
           <ServerStatus status={status} />
           <BalanceContext value={knownBalance}>
-            <div className="relative flex flex-1 flex-col">{screen()}</div>
+            <ProfilesContext value={profileRequests}>
+              <div className="relative flex flex-1 flex-col">{screen()}</div>
+            </ProfilesContext>
           </BalanceContext>
         </main>
       </div>

@@ -86,6 +86,7 @@ export default function ResultScreen({ mode, board, earnings, payout, onBackToSt
           style={{ borderTopColor: colours(winner).colour }}
         >
           <PlayerAvatar
+            player={{ seat: winner }}
             playerName={winnerName}
             colours={colours(winner)}
             ringed
@@ -137,6 +138,7 @@ export default function ResultScreen({ mode, board, earnings, payout, onBackToSt
                     {standing !== null && resultMessages.standing(standing)}
                   </span>
                   <PlayerAvatar
+                    player={{ seat: index }}
                     playerName={playerName ?? ""}
                     colours={colours(index)}
                     signedIn={signedIn}

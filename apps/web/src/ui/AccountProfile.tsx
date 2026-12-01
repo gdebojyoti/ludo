@@ -1,8 +1,9 @@
 import { Lock, Shirt } from "lucide-react";
-import { economyConfig, levelOf, type Prize } from "@ludo/shared";
+import { economyConfig, levelOf, type OwnProfileSnapshot, type Prize } from "@ludo/shared";
 import Avatar from "./Avatar";
-import { profileMessages, tabMessages } from "./messages";
+import { profileMessages } from "./messages";
 import { placeholderProfile, showPlaceholderProfile } from "./profilePlaceholder";
+import { useOwnProfile } from "./profiles";
 import { seatView } from "./seatView";
 import SignOut from "./SignOut";
 import StatsByMode from "./StatsByMode";
@@ -12,14 +13,17 @@ interface Props {
   playerName: string;
   /** The Account's Coin balance and all its XP; undefined until the server has sent them, or if it couldn't read them. */
   balance: Prize | undefined;
+  /** How many times it has been opened: each time, it asks the server for the Profile again. Nothing is asked at 0. */
+  opened: number;
 }
 
 // What's on a signed-in Player's Profile, below its title: on the Profile tab on phones, and in the Profile dialog on
-// desktop. Their Player name, Level and XP are real, and Sign out. The rest is made up when the placeholder is switched
-// on (profilePlaceholder.ts); otherwise it says it's coming soon.
-export default function AccountProfile({ playerName, balance }: Props) {
+// desktop. Their Player name, Level, XP, stats and Rivals are real, and Sign out. The parts that don't exist yet are
+// made up when the placeholder is switched on (profilePlaceholder.ts), and left out otherwise.
+export default function AccountProfile({ playerName, balance, opened }: Props) {
   const profile = placeholderProfile;
   const progress = balance && levelOf(balance.xp, economyConfig);
+  const fetched = useOwnProfile(opened);
 
   return (
     <div className="flex flex-1 flex-col gap-6">
@@ -78,96 +82,113 @@ export default function AccountProfile({ playerName, balance }: Props) {
         )}
       </section>
 
-      {showPlaceholderProfile
-        ? placeholderSections()
-        : <p className="m-auto py-10 text-[15px] text-ludo-on-page-muted">{tabMessages.comingSoon}</p>}
+      {fetched.state === "loaded"
+        ? sections(fetched.profile)
+        : (
+            <p className="m-auto py-10 text-center text-[15px] text-ludo-on-page-muted" role="status">
+              {fetched.state === "failed" ? profileMessages.failed : profileMessages.loading}
+            </p>
+          )}
 
       <SignOut />
     </div>
   );
 }
 
-/** The made-up parts of the Profile, until the server sends the real ones: stats, Achievements, Rivals and Locker. */
-const placeholderSections = () => {
+/**
+ * The Profile's sections from the server: its stats and Rivals, with the made-up Achievements and Locker between and
+ * after them, if the placeholder is switched on.
+ */
+const sections = ({ stats, rivals }: OwnProfileSnapshot) => {
   const profile = placeholderProfile;
   return (
     <>
-
       <section className="flex flex-col gap-3">
         <h2 className="m-0 text-xs font-bold tracking-[0.12em] text-ludo-on-page-muted uppercase">
           {profileMessages.statsHeading}
         </h2>
-        <StatsByMode stats={profile.stats} />
+        <StatsByMode stats={stats} />
       </section>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="m-0 text-xs font-bold tracking-[0.12em] text-ludo-on-page-muted uppercase">
-          {profileMessages.achievementsHeading(profile.achievementsEarned, profile.achievementsTotal)}
-        </h2>
-        <ul className="m-0 grid list-none grid-cols-4 gap-2 p-0">
-          {profile.achievements.map((achievement) => {
-            const { id, earned } = achievement;
-            return (
-              <li key={id} className="flex min-w-0 flex-col items-center gap-2 text-center">
-                {achievement.earned
-                  ? (
-                      <span
-                        className="flex size-14 items-center justify-center rounded-full bg-ludo-accent-light
-                          text-ludo-ink"
-                      >
-                        <achievement.icon aria-hidden />
-                      </span>
-                    )
-                  : (
-                      <span
-                        className="flex size-14 items-center justify-center rounded-full border-2 border-dashed
-                        border-ludo-on-page/30 text-ludo-on-page/45"
-                        role="img"
-                        aria-label={profileMessages.notEarned}
-                      >
-                        <Lock aria-hidden />
-                      </span>
-                    )}
-                <span className={`text-xs leading-[1.3] ${earned ? "" : "text-ludo-page-line"}`}>
-                  {profileMessages.placeholderAchievements[id]}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+      {showPlaceholderProfile && (
+        <section className="flex flex-col gap-3">
+          <h2 className="m-0 text-xs font-bold tracking-[0.12em] text-ludo-on-page-muted uppercase">
+            {profileMessages.achievementsHeading(profile.achievementsEarned, profile.achievementsTotal)}
+          </h2>
+          <ul className="m-0 grid list-none grid-cols-4 gap-2 p-0">
+            {profile.achievements.map((achievement) => {
+              const { id, earned } = achievement;
+              return (
+                <li key={id} className="flex min-w-0 flex-col items-center gap-2 text-center">
+                  {achievement.earned
+                    ? (
+                        <span
+                          className="flex size-14 items-center justify-center rounded-full bg-ludo-accent-light
+                            text-ludo-ink"
+                        >
+                          <achievement.icon aria-hidden />
+                        </span>
+                      )
+                    : (
+                        <span
+                          className="flex size-14 items-center justify-center rounded-full border-2 border-dashed
+                          border-ludo-on-page/30 text-ludo-on-page/45"
+                          role="img"
+                          aria-label={profileMessages.notEarned}
+                        >
+                          <Lock aria-hidden />
+                        </span>
+                      )}
+                  <span className={`text-xs leading-[1.3] ${earned ? "" : "text-ludo-page-line"}`}>
+                    {profileMessages.placeholderAchievements[id]}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
 
       <section className="flex flex-col gap-2">
         <h2 className="m-0 text-xs font-bold tracking-[0.12em] text-ludo-on-page-muted uppercase">
           {profileMessages.rivalsHeading}
         </h2>
-        <ul className="m-0 list-none rounded-[18px] border border-ludo-row-line bg-ludo-row px-4 py-1">
-          {profile.rivals.map(({ playerName: rivalName, seat, wins, losses }) => (
-            <li key={rivalName} className="flex items-center gap-3 border-ludo-on-page/12 py-2.5 not-first:border-t">
-              <Avatar
-                playerName={rivalName}
-                colours={seatView(seat)}
-                className="size-9 border-ludo-card! text-[15px] font-normal!"
-              />
-              <span className="min-w-0 flex-1 text-[15px] font-semibold wrap-anywhere">{rivalName}</span>
-              <span className="flex-none text-[13px] text-ludo-on-page-muted">{profileMessages.record(wins, losses)}</span>
-            </li>
-          ))}
-        </ul>
+        {rivals.length === 0
+          ? <p className="m-0 text-sm leading-normal text-ludo-on-page-muted">{profileMessages.noRivals}</p>
+          : (
+              <ul className="m-0 list-none rounded-[18px] border border-ludo-row-line bg-ludo-row px-4 py-1">
+                {/* Two Rivals can share a Player name, so they're told apart by their place. */}
+                {rivals.map(({ playerName: rivalName, wins, losses }, index) => {
+                  const shownName = rivalName ?? profileMessages.unnamedRival;
+                  return (
+                    <li key={index} className="flex items-center gap-3 border-ludo-on-page/12 py-2.5 not-first:border-t">
+                      {/* In ivory, as in the Lobby, as a Rival has no Seat of their own here. */}
+                      <Avatar playerName={shownName} className="size-9 text-[15px] font-normal!" />
+                      <span className="min-w-0 flex-1 text-[15px] font-semibold wrap-anywhere">{shownName}</span>
+                      <span className="flex-none text-[13px] text-ludo-on-page-muted">
+                        {profileMessages.record(wins, losses)}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
       </section>
 
-      <div className="flex items-center gap-3.5 rounded-[18px] border border-ludo-row-line bg-ludo-row p-4">
-        <span
-          className="flex size-10 flex-none items-center justify-center rounded-xl bg-ludo-accent-light/14
-              text-ludo-accent-light"
-        >
-          <Shirt aria-hidden />
-        </span>
-        <span className="flex flex-1 flex-col gap-0.5">
-          <span className="text-[15px] font-bold">{profileMessages.locker}</span>
-          <span className="text-[13px] text-ludo-on-page-muted">{profileMessages.lockerDetail(profile.cosmetics)}</span>
-        </span>
-      </div>
+      {showPlaceholderProfile && (
+        <div className="flex items-center gap-3.5 rounded-[18px] border border-ludo-row-line bg-ludo-row p-4">
+          <span
+            className="flex size-10 flex-none items-center justify-center rounded-xl bg-ludo-accent-light/14
+                text-ludo-accent-light"
+          >
+            <Shirt aria-hidden />
+          </span>
+          <span className="flex flex-1 flex-col gap-0.5">
+            <span className="text-[15px] font-bold">{profileMessages.locker}</span>
+            <span className="text-[13px] text-ludo-on-page-muted">{profileMessages.lockerDetail(profile.cosmetics)}</span>
+          </span>
+        </div>
+      )}
     </>
   );
 };

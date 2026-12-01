@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { createMemoryGameResultStore } from "./game-results.js";
 import { startServer, type TestServer } from "./testing.js";
 
 const endedAt = "2026-11-26T10:00:00.000Z";
@@ -110,8 +111,8 @@ describe("a Game won by every other Player Leaving", () => {
   it("is still won when its result can't be kept, which is logged", async () => {
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     const failing = {
+      ...createMemoryGameResultStore(),
       save: () => Promise.reject(new Error("Connection terminated unexpectedly")),
-      findResult: async () => undefined,
     };
     await server.close();
     server = await startServer({ gameResults: failing });

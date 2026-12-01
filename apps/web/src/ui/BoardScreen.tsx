@@ -204,6 +204,7 @@ export default function BoardScreen({
       <PlayerCard
         key={seatsFromViewer}
         seat={snapshotSeat}
+        seatNumber={seat}
         seatsFromViewer={seatsFromViewer}
         mirrored={mirrored}
         isTurn={seat === turn}

@@ -90,10 +90,14 @@ const findAccount = async (
   }
 };
 
-/** The Account, with its Google name cut to the longest Player name, and null if that leaves nothing to show. */
+/** The Account, with its Google name as its Player name. */
 const toPlayerAccount = ({ accountId, name }: SessionAccount): PlayerAccount => {
-  const playerName = [...name.trim()].slice(0, playerNameMaxLength).join("").trim();
-  return { accountId, playerName: playerName || null };
+  return { accountId, playerName: playerNameFrom(name) };
+};
+
+/** An Account's Player name: its Google name cut to the longest Player name, or null if that leaves nothing to show. */
+export const playerNameFrom = (googleName: string): string | null => {
+  return [...googleName.trim()].slice(0, playerNameMaxLength).join("").trim() || null;
 };
 
 const readCookie = (request: IncomingMessage): string | undefined => {

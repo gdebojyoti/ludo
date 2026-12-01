@@ -22,7 +22,8 @@ export default function ProfileScreen({ playerName, signedIn, balance, onBack }:
   if (!signedIn) return <GuestProfile playerName={playerName} onBack={onBack} />;
   return (
     <TabScreen title={tabMessages.tabs.profile} aside={<CoinBalance coins={balance?.coins} />} onBack={onBack}>
-      <AccountProfile playerName={playerName} balance={balance} />
+      {/* Mounted as the tab opens, so it asks for the Profile each time. */}
+      <AccountProfile playerName={playerName} balance={balance} opened={1} />
     </TabScreen>
   );
 }

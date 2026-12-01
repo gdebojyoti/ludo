@@ -2,7 +2,7 @@
 import type { GameMode, Seat } from "@ludo/shared";
 import type pg from "pg";
 
-import type { GameResult, GameResultStore, PlayerResult } from "./game-results.js";
+import { noStats, type GameResult, type GameResultStore, type PlayerResult } from "./game-results.js";
 import type { JoinedVia } from "./game-store.js";
 
 interface ResultRow {
@@ -74,8 +74,73 @@ export const createPostgresGameResultStore = (pool: pg.Pool): GameResultStore =>
       );
       return fromRows(row, rows);
     },
+    findStats: async (accountId) => {
+      // `count` and `sum` give bigints, which pg returns as text, as they can be too big for a JavaScript number.
+      // FILTER counts only the rows its WHERE picks out, as MySQL's SUM(IF(...)) would.
+      const { rows } = await pool.query<ModeStatsRow>(
+        `SELECT game_results.mode,
+           count(*)::integer AS played,
+           count(*) FILTER (WHERE standing = 1)::integer AS won,
+           sum(captures)::integer AS captures,
+           sum(tokens_home)::integer AS tokens_home
+         FROM game_result_players JOIN game_results USING (game_id)
+         WHERE account_id = $1
+         GROUP BY game_results.mode`,
+        [accountId],
+      );
+      const stats = noStats();
+      for (const row of rows) {
+        stats[row.mode] = { played: row.played, won: row.won, captures: row.captures, tokensHome: row.tokens_home };
+      }
+      return stats;
+    },
+    findRivals: async (accountId, limit) => {
+      const { rows } = await pool.query<RivalRow>(
+        `${recordsAgainst}
+         GROUP BY rival.account_id
+         ORDER BY count(*) DESC, max(game_results.ended_at) DESC, rival.account_id
+         LIMIT $2`,
+        [accountId, limit],
+      );
+      return rows.map((row) => ({ accountId: row.account_id, wins: row.wins, losses: row.losses }));
+    },
+    findRecord: async (accountId, otherAccountId) => {
+      const { rows: [row] } = await pool.query<RivalRow>(
+        `${recordsAgainst} AND rival.account_id = $2 GROUP BY rival.account_id`,
+        [accountId, otherAccountId],
+      );
+      return { wins: row?.wins ?? 0, losses: row?.losses ?? 0 };
+    },
   };
 };
+
+/**
+ * The Account with ID `$1`'s rows, each beside every other Account's row on the same result, as `rival`, ready to be
+ * grouped by Rival into the Account's record against each: a win for each result it won, and a loss for each the Rival
+ * won. A Guest's or an AI Player's row has no Account, so it's never a Rival.
+ */
+const recordsAgainst = `
+  SELECT rival.account_id,
+    count(*) FILTER (WHERE own.standing = 1)::integer AS wins,
+    count(*) FILTER (WHERE rival.standing = 1)::integer AS losses
+  FROM game_result_players own
+  JOIN game_result_players rival ON rival.game_id = own.game_id AND rival.account_id <> own.account_id
+  JOIN game_results ON game_results.game_id = own.game_id
+  WHERE own.account_id = $1`;
+
+interface ModeStatsRow {
+  mode: GameMode;
+  played: number;
+  won: number;
+  captures: number;
+  tokens_home: number;
+}
+
+interface RivalRow {
+  account_id: string;
+  wins: number;
+  losses: number;
+}
 
 /** The result kept in these rows, of the Game and of each of its Players. */
 const fromRows = (row: ResultRow, players: PlayerRow[]): GameResult => {

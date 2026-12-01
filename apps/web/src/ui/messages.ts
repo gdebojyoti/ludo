@@ -73,6 +73,7 @@ export const rejectionMessages: Record<RejectionReason, string> = {
   invalidPlayerName: `Your player name can't be used. It must be 1 to ${playerNameMaxLength} characters long.`,
   invalidSettings: "Those settings can't be saved.",
   noActiveGame: "You're not in a game.",
+  noProfile: "That player doesn't have a profile.",
   notEnoughPlayers: `The game needs at least ${classicRules.minPlayers} players to start.`,
   notHost: "Only the host can start the game.",
   notRolled: "Roll first, then pick a token to move.",
@@ -124,8 +125,11 @@ export const profileMessages = {
     `${xp} of ${xpForNextLevel} XP towards level ${level + 1}`,
   statsHeading: "Stats",
   statsModes: "Game mode",
-  // Named as the Game modes are, so not in sentence case.
-  houseRules: "House Rules",
+  loading: "Loading…",
+  failed: "This profile can't be shown right now. Try again in a moment.",
+  noRivals: "Finish a game with another signed-in player to see your record against them here.",
+  // A Rival whose name has nothing in it to show.
+  unnamedRival: "Unnamed player",
   played: "Games played",
   won: "Games won",
   captures: "Captures",
