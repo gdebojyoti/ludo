@@ -1,5 +1,6 @@
 import { Lock, Shirt } from "lucide-react";
 import { economyConfig, levelOf, type OwnProfileSnapshot, type Prize } from "@ludo/shared";
+import lightningFrame from "../cosmetics/backgrounds.gallery_mls_yellowframe.png";
 import Avatar from "./Avatar";
 import { profileMessages } from "./messages";
 import { placeholderProfile, showPlaceholderProfile } from "./profilePlaceholder";
@@ -28,20 +29,15 @@ export default function AccountProfile({ playerName, balance, opened }: Props) {
   return (
     <div className="flex flex-1 flex-col gap-6">
       <section className="flex flex-col items-center gap-2.5 text-center">
-        <span className="relative flex size-[92px] flex-none items-center justify-center">
-          {/* In its frame, a Cosmetic, here the placeholder's. */}
-          {showPlaceholderProfile && (
-            <svg className="absolute inset-0 size-full" viewBox="0 0 48 48" aria-hidden>
-              <circle cx="24" cy="24" r="22.6" fill="none" stroke="#8e97a3" strokeWidth="1.4" />
-              <circle cx="24" cy="24" r="20" fill="none" stroke="#8e97a3" strokeWidth="1.4" />
-            </svg>
-          )}
+        <span className="relative flex size-20 flex-none items-center justify-center">
           {/* In the viewer's own colour, as their Seat is on every Board they see. */}
           <Avatar
             playerName={playerName}
             colours={seatView(0)}
-            className="relative size-[72px] border-[3px]! border-ludo-card! text-[30px] font-normal!"
+            className="relative size-18 rounded-none! border-none text-[30px] font-normal!"
           />
+          {/* In its frame, a Cosmetic, laid over the avatar's edges. */}
+          <img src={lightningFrame} alt="" className="pointer-events-none absolute inset-0 size-full" />
         </span>
         <div className="flex flex-col items-center gap-1">
           <h2 className="m-0 inline-flex items-center gap-2 font-ludo-display text-[26px] font-normal wrap-anywhere">
