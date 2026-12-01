@@ -1,6 +1,6 @@
 import { createServer, type Server as HttpServer } from "node:http";
 
-import { economyConfig, type EconomyConfig } from "@ludo/shared";
+import { economyConfig, type EconomyConfig, type Prize } from "@ludo/shared";
 import express from "express";
 import { Server } from "socket.io";
 
@@ -84,7 +84,7 @@ export const createGameServer = (config: Config, options: GameServerOptions = {}
   identifyPlayers(io, {
     sessionCookieName: config.sessionCookieName,
     checkSession: options.checkSession,
-    markSeen: (accountId) => accounts.markSeen(accountId, economy.signUpBonus, now()),
+    markSeen: (accountId, claimGame) => accounts.markSeen(accountId, signUpBonusFor(claimGame, economy), now()),
   });
   io.on("connection", (socket) => {
     // Every command expects a reply. One sent without a callback for it would crash the server when answered,
@@ -114,4 +114,13 @@ export const createGameServer = (config: Config, options: GameServerOptions = {}
   });
 
   return { httpServer, io };
+};
+
+/**
+ * The Sign-up bonus for an Account Ludo is seeing for the first time, with the claim's extra if it was created to claim
+ * the Game just finished (ADR-0012): one entry in its ledger, outside the Coin cap.
+ */
+const signUpBonusFor = (claimGame: boolean, { signUpBonus, claimExtra }: EconomyConfig): Prize => {
+  if (!claimGame) return signUpBonus;
+  return { coins: signUpBonus.coins + claimExtra.coins, xp: signUpBonus.xp + claimExtra.xp };
 };

@@ -14,6 +14,7 @@ import type {
   ClientToServerEvents,
   GameMode,
   GameSnapshot,
+  HandshakeAuth,
   Prize,
   ServerToClientEvents,
   Settings,
@@ -66,8 +67,11 @@ export interface Connection {
 
 /** A browser with its own cookie jar, so each Player is a distinct identity. */
 export interface Player {
-  /** Opens a connection, like loading the page, and resolves once the server has accepted it. */
-  connect: () => Promise<Connection>;
+  /**
+   * Opens a connection, like loading the page, and resolves once the server has accepted it. The web app's `auth`, if
+   * it's given, is sent with the handshake, as the web app sends it.
+   */
+  connect: (auth?: HandshakeAuth) => Promise<Connection>;
   /** The player ID the server issued in the cookie, once the Player has connected. */
   playerId: () => string | undefined;
   /**
@@ -201,8 +205,9 @@ export const startServer = async (
     const cookieJar = new Map<string, string>();
     const transport = withCookieJar(cookieJar);
 
-    const connect = async (): Promise<Connection> => {
+    const connect = async (auth?: HandshakeAuth): Promise<Connection> => {
       const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io(url, {
+        ...(auth && { auth: { ...auth } }),
         transports: [transport],
         forceNew: true,
         reconnection: false,

@@ -1,4 +1,4 @@
-import type { EarningsSnapshot, EconomyConfig, GameMode, GameSnapshot } from "@ludo/shared";
+import type { EarningsSnapshot, EconomyConfig, GameMode, GameSnapshot, HandshakeAuth } from "@ludo/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createMemoryAccountStore, type AccountStore } from "./account-store.js";
@@ -32,6 +32,7 @@ const economy: EconomyConfig = {
   dailyCoinCap: 50,
   dailyReset: { utcOffsetMinutes: 330 },
   signUpBonus: { coins: 100, xp: 10 },
+  claimExtra: { coins: 40, xp: 500 },
   xpPerLevel: 200,
 };
 
@@ -210,6 +211,51 @@ describe("a Classic Game won between Accounts and a Guest", () => {
   });
 });
 
+describe("a won Game's claim", () => {
+  it("is offered to a Guest who finished it, and not to an Account", async () => {
+    await scriptRolls(...everyTokenHome);
+    const [host, guest] = await gameInPlay("classic", [signedIn("Luna Lovegood").player, server.createPlayer()]);
+
+    await hostBringsEveryTokenHome(host);
+
+    expect(await wonGameSentTo(guest)).toMatchObject({ claimable: true, payout: { coins: 5, xp: 40 } });
+    expect((await wonGameSentTo(host)).claimable).toBe(false);
+  });
+
+  it("is offered to a Guest whatever the Game paid, even nothing, as a claim doesn't pay the Game", async () => {
+    const [host, guest] = await gameInPlay("classic", [server.createPlayer(), signedIn("Ginny Weasley").player]);
+
+    await guest.leaveGame();
+
+    expect(await wonGameSentTo(host)).toMatchObject({ claimable: true, payout: { coins: 0, xp: 0, reason: "endedEarly" } });
+  });
+
+  it("isn't offered to a Guest who Left it, who has nothing to claim", async () => {
+    const [host, guest] = await gameInPlay("classic", [signedIn("Luna Lovegood").player, server.createPlayer()]);
+
+    await guest.leaveGame();
+
+    expect((await wonGameSentTo(host)).claimable).toBe(false);
+    // Leaving, they're told they have no active Game, and never sent the won one.
+    await guest.ping();
+    const sentToGuest = guest.received().map((json) => JSON.parse(json) as [string, GameSnapshot?]);
+    expect(sentToGuest.at(-1)).toEqual(["noActiveGame"]);
+    expect(sentToGuest.some(([, game]) => game?.claimable || game?.state === "won")).toBe(false);
+  });
+
+  it("isn't offered before the Game is won", async () => {
+    const tabs = await gameInPlay("classic", [server.createPlayer(), server.createPlayer()]);
+
+    for (const tab of tabs) {
+      await tab.ping();
+      const games = tab.received().map((json) => JSON.parse(json) as [string, GameSnapshot])
+        .filter(([event]) => event === "game");
+      expect(games.map(([, game]) => [game.state, game.claimable])).toContainEqual(["playing", false]);
+      expect(games.every(([, game]) => game.claimable === false)).toBe(true);
+    }
+  });
+});
+
 describe("the Token Home bonus, in Classic", () => {
   it("adds the config's bonus for each of the Player's Tokens Home at the end", async () => {
     await server.close();
@@ -270,6 +316,104 @@ describe("the Sign-up bonus", () => {
     await hostBringsEveryTokenHome(host);
 
     expect(await earningsSentTo(host)).toMatchObject({ coins: 20, coinCapLeft: 30 });
+  });
+});
+
+describe("a claim, by a Guest creating an Account on a won Game's Result screen", () => {
+  /**
+   * A Guest, Neville, who has just finished a Classic Game that the Host, Luna, signed in, won in its first Turn, and
+   * then signs in to a new Account, before their tab reconnects. Returns Neville's browser, its Account's ID, and the
+   * Game's result.
+   */
+  const guestSignsInAfterAWonGame = async () => {
+    await scriptRolls(...everyTokenHome);
+    const neville = server.createPlayer();
+    const [host, guest] = await gameInPlay("classic", [signedIn("Luna Lovegood").player, neville]);
+    await hostBringsEveryTokenHome(host);
+    await wonGameSentTo(guest);
+    // Signing in leaves the page for Google's, closing the tab's connection.
+    await guest.close();
+    const accountId = neville.signIn({ name: "Neville Longbottom" });
+    const [result] = await server.gameResults();
+    return { neville, accountId, result };
+  };
+
+  const signUpBonusAndExtra = {
+    coins: 140, xp: 510, source: "signUpBonus", gameId: null, againstHumans: null, at: morning,
+  };
+
+  it("gives an Account new to Ludo the Sign-up bonus and the extra, once, recorded as the Sign-up bonus", async () => {
+    const { neville, accountId } = await guestSignsInAfterAWonGame();
+
+    const tab = await neville.connect({ claimGame: true });
+    await tab.nextAccount();
+
+    expect(await tab.nextBalance()).toEqual({ coins: 140, xp: 510 });
+    await neville.connect({ claimGame: true });
+    expect(await server.ledger(accountId)).toEqual([signUpBonusAndExtra]);
+  });
+
+  it("counts an Account created on another TableHop game as new, the first time it comes to Ludo", async () => {
+    // A browser that has never been to Ludo, signed in on another game, says it's claiming, which the server believes.
+    const player = server.createPlayer();
+    const accountId = player.signIn({ name: "Luna Lovegood" });
+
+    await player.connect({ claimGame: true });
+
+    expect(await server.ledger(accountId)).toEqual([signUpBonusAndExtra]);
+  });
+
+  it("gives an Account new to Ludo only the Sign-up bonus when it isn't claiming", async () => {
+    const { neville, accountId } = await guestSignsInAfterAWonGame();
+
+    await neville.connect({ claimGame: false });
+
+    expect(await server.ledger(accountId)).toEqual([
+      { coins: 100, xp: 10, source: "signUpBonus", gameId: null, againstHumans: null, at: morning },
+    ]);
+  });
+
+  it("is only made by `claimGame` set to true", async () => {
+    const { neville, accountId } = await guestSignsInAfterAWonGame();
+
+    // As no well-behaved web app would send it.
+    await neville.connect({ claimGame: "true" } as unknown as HandshakeAuth);
+
+    expect(await server.ledger(accountId)).toMatchObject([{ coins: 100, xp: 10, source: "signUpBonus" }]);
+  });
+
+  it("gives an Account Ludo has seen before nothing, whatever the web app says", async () => {
+    const { neville, accountId } = await guestSignsInAfterAWonGame();
+    await neville.connect();
+
+    const tab = await neville.connect({ claimGame: true });
+    await tab.nextAccount();
+
+    expect(await tab.nextBalance()).toEqual({ coins: 100, xp: 10 });
+    expect(await server.ledger(accountId)).toEqual([
+      { coins: 100, xp: 10, source: "signUpBonus", gameId: null, againstHumans: null, at: morning },
+    ]);
+  });
+
+  it("is outside the Coin cap", async () => {
+    await scriptRolls(...everyTokenHome);
+    const luna = signedIn("Luna Lovegood").player;
+    await luna.connect({ claimGame: true });
+    const [host] = await gameInPlay("classic", [luna, server.createPlayer()]);
+
+    await hostBringsEveryTokenHome(host);
+
+    expect(await earningsSentTo(host)).toMatchObject({ coins: 20, coinCapLeft: 30 });
+  });
+
+  it("doesn't add the claimed Game to the Account's results, so its stats, Rivals and Leaderboard", async () => {
+    const { neville, accountId, result } = await guestSignsInAfterAWonGame();
+
+    await neville.connect({ claimGame: true });
+
+    // Neville's Seat 2, opposite Luna's, as a Guest.
+    expect(result?.players.find(({ seat }) => seat === 2)).toMatchObject({ accountId: null });
+    expect((await server.ledger(accountId)).filter(({ source }) => source === "game")).toEqual([]);
   });
 });
 

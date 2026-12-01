@@ -35,6 +35,8 @@ export const economyConfig: EconomyConfig = {
   // 00:00 IST, India being 5 hours 30 minutes ahead of UTC all year.
   dailyReset: { utcOffsetMinutes: 330 },
   signUpBonus: { coins: 75, xp: 175 },
+  // Added to the Sign-up bonus for an Account created to claim the Game just finished: more than any one Game pays.
+  claimExtra: { coins: 50, xp: 200 },
   // One Level for every 200 XP, for now.
   xpPerLevel: 200,
 };

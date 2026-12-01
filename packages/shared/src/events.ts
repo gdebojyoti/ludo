@@ -23,6 +23,20 @@ export interface AccountSnapshot {
 }
 
 /**
+ * What the web app sends the server as a tab connects, as Socket.IO's `auth`. Anything else in it is ignored, and so is
+ * a value it can't have.
+ */
+export interface HandshakeAuth {
+  /**
+   * True when the browser has just signed in to an Account it created to claim a Game, from the Result screen of a won
+   * Game its Player didn't Leave, while it's still on that screen (see `GameSnapshot.claimable`). The server takes the
+   * web app's word for it: an Account that Ludo is seeing for the first time, wherever it was created, gets the
+   * config's `claimExtra` with its Sign-up bonus, once. An Account Ludo has seen before claims nothing.
+   */
+  claimGame?: boolean;
+}
+
+/**
  * Stages a Game goes through: in the Lobby, in play once it has started, then won by the first Player to do what its
  * Game mode asks, such as bringing all their Tokens Home in Classic, or cancelled by its Host Leaving the Lobby. A
  * Game in the Lobby or in play is active; a won or cancelled one has ended.
@@ -53,6 +67,13 @@ export interface GameSnapshot {
    * what an Account would have earned. Null for an AI Player, and before the Game is won.
    */
   payout: PayoutSnapshot | null;
+  /**
+   * Whether the viewer can claim the Game by creating an Account from its Result screen right away: true for a Guest
+   * who didn't Leave it, once it's won, whatever it paid them. A claim doesn't pay the Game: it adds the config's
+   * `claimExtra` to the new Account's Sign-up bonus (see `HandshakeAuth`). False for an Account, an AI Player, and
+   * before the Game is won. A Guest who Left is never sent the won Game.
+   */
+  claimable: boolean;
 }
 
 /** What a Player's Standing in a won Game pays, before the Coin cap, and why it's less than it would be, if it is. */

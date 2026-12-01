@@ -30,7 +30,16 @@ export const toSnapshot = (game: Game, playerId: string, isAway: IsAway): GameSn
     board: game.board && toSnapshotBoard(game, game.board, playerId, isAway),
     earnings: toSnapshotEarnings(game, viewer),
     payout: game.state === "won" ? viewer?.payout ?? null : null,
+    claimable: isClaimable(game, viewer),
   };
+};
+
+/**
+ * Whether the Player, if they're still in the Game, can claim it by creating an Account: a Guest who joined through
+ * the web app, once it's won. A Player who Left is no longer in it.
+ */
+const isClaimable = (game: Game, player: GamePlayer | undefined): boolean => {
+  return game.state === "won" && player?.joinedVia === "webApp" && player.accountId === null;
 };
 
 /**

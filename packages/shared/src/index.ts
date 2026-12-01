@@ -6,6 +6,7 @@ export type {
   EarningsSnapshot,
   GameSnapshot,
   GameState,
+  HandshakeAuth,
   PayoutSnapshot,
   Move,
   RejectionReason,

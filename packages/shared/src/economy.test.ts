@@ -39,6 +39,7 @@ const economy: EconomyConfig = {
   dailyCoinCap: 200,
   dailyReset: { utcOffsetMinutes: 330 },
   signUpBonus: { coins: 100, xp: 50 },
+  claimExtra: { coins: 60, xp: 250 },
   xpPerLevel: 200,
 };
 
