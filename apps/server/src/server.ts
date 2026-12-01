@@ -7,6 +7,7 @@ import { Server } from "socket.io";
 import { createMemoryAccountStore, type AccountStore } from "./account-store.js";
 import type { Config } from "./config.js";
 import { handleDebugGames } from "./debug-games.js";
+import { withDevClock, withDevPay } from "./dev-settings.js";
 import { createGameNotifier } from "./game-notifier.js";
 import { createGameService, type Clock, type RandomInt } from "./game-service.js";
 import { createMemoryGameResultStore, type GameResultStore } from "./game-results.js";
@@ -78,9 +79,10 @@ export const createGameServer = (config: Config, options: GameServerOptions = {}
     pingInterval: 5000,
     pingTimeout: 5000,
   });
-  const accounts = options.accounts ?? createMemoryAccountStore();
+  // The development settings, all off on Render, change the Accounts' pay and the clock for everything else.
+  const accounts = withDevPay(options.accounts ?? createMemoryAccountStore(), config.devSettings);
   const economy = options.economy ?? economyConfig;
-  const now = options.now ?? (() => new Date());
+  const now = withDevClock(options.now ?? (() => new Date()), config.devSettings);
   identifyPlayers(io, {
     sessionCookieName: config.sessionCookieName,
     checkSession: options.checkSession,

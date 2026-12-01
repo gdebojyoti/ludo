@@ -1,3 +1,4 @@
+import { readDevSettings, type DevSettings } from "./dev-settings.js";
 import { localSessionCookieName, productionSessionCookieName } from "./sessions.js";
 
 export interface Config {
@@ -18,6 +19,8 @@ export interface Config {
    * local name elsewhere.
    */
   sessionCookieName: string;
+  /** Settings that cause the earnings' edge cases on demand against a local server: all off on Render. */
+  devSettings: DevSettings;
 }
 
 export const readConfig = (env: NodeJS.ProcessEnv): Config => {
@@ -27,6 +30,7 @@ export const readConfig = (env: NodeJS.ProcessEnv): Config => {
     webAppUrl: readWebAppUrl(env),
     databaseUrl: readDatabaseUrl(env),
     sessionCookieName: env.RENDER === undefined ? localSessionCookieName : productionSessionCookieName,
+    devSettings: readDevSettings(env),
   };
 };
 

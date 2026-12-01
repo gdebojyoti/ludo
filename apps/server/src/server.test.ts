@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { ClientToServerEvents, ServerToClientEvents } from "@ludo/shared";
 import { createGameServer, type GameServer } from "./server.js";
 import { localSessionCookieName } from "./sessions.js";
+import { devSettingsOff } from "./dev-settings.js";
 
 const webOrigin = "http://localhost:8083";
 const hostAppOrigin = "https://tablehop.games";
@@ -19,6 +20,7 @@ beforeEach(async () => {
     webAppUrl: `${webOrigin}/ludo`,
     databaseUrl: null,
     sessionCookieName: localSessionCookieName,
+    devSettings: devSettingsOff,
   });
   await new Promise<void>((resolve) => server.httpServer.listen(0, resolve));
   const { port } = server.httpServer.address() as AddressInfo;

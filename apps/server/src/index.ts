@@ -1,5 +1,6 @@
 import { readConfig } from "./config.js";
 import { createPool } from "./database.js";
+import { describeDevSettings } from "./dev-settings.js";
 import { migrate } from "./migrate.js";
 import { createPostgresAccountStore } from "./postgres-account-store.js";
 import { createPostgresGameResultStore } from "./postgres-game-results.js";
@@ -7,6 +8,8 @@ import { createGameServer, type GameServerOptions } from "./server.js";
 import { createPostgresSessionCheck } from "./sessions.js";
 
 const config = readConfig(process.env);
+const devSettingsOn = describeDevSettings(config.devSettings);
+if (devSettingsOn.length) console.log(`Development settings on: ${devSettingsOn.join("; ")}`);
 
 /**
  * What the server keeps in Postgres, if there's a database, once the migrations that haven't run yet have run, so no
