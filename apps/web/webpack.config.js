@@ -49,7 +49,7 @@ export default {
           },
         ],
       },
-      { test: /\.mp3$/, type: "asset/resource" },
+      { test: /\.(mp3|png)$/, type: "asset/resource" },
     ],
   },
   plugins: [
