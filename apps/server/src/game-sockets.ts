@@ -6,6 +6,7 @@ import {
   type ClientToServerEvents,
   type GameMode,
   type GameSnapshot,
+  type HandshakeAuth,
   type ServerToClientEvents,
   type Settings,
 } from "@ludo/shared";
@@ -13,7 +14,7 @@ import {
 import type { AccountStore } from "./account-store.js";
 import type { GameNotifier } from "./game-notifier.js";
 import { createQueue, type CommandResult, type GameService } from "./game-service.js";
-import type { Game } from "./game-store.js";
+import { isActive, type Game } from "./game-store.js";
 import type { PlayerAccount, PlayerData } from "./identity.js";
 import { toSnapshot } from "./snapshot.js";
 
@@ -177,11 +178,14 @@ export const handleGameSockets = (
     if (account && await gameService.signIn(playerId, account)) return;
 
     // A Rejoin. A Player's first tab brings them back from Away, which everyone in their Game is shown, this tab
-    // included. Any other tab changes nothing for the rest, so only it is sent the Game.
-    await gameService.withActiveGame(playerId, (game) => {
-      if (!game) socket.emit("noActiveGame");
-      else if (isFirstTab) sendToPlayers(game);
-      else socket.emit("game", toSnapshot(game, playerId, isAway));
+    // included. Any other tab changes nothing for the rest, so only it is sent the Game. A Game that has ended frees its
+    // Players, so it's sent only to a tab still showing one, as it may have missed what the Game's Accounts earned.
+    const auth: Partial<Record<keyof HandshakeAuth, unknown>> = socket.handshake.auth;
+    const showingEndedGame = auth.showingEndedGame === true;
+    await gameService.withLastGame(playerId, (game) => {
+      if (game && isActive(game) && isFirstTab) sendToPlayers(game);
+      else if (game && (isActive(game) || showingEndedGame)) socket.emit("game", toSnapshot(game, playerId, isAway));
+      else socket.emit("noActiveGame");
     });
   });
 

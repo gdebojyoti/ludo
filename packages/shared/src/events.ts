@@ -36,6 +36,13 @@ export interface HandshakeAuth {
    * without it, such as another tab of the game, gives the claim up.
    */
   claimGame?: boolean;
+  /**
+   * True while the tab shows a Game that has ended, on its Result screen or as cancelled. A connection that opens with
+   * it, as one does when the tab Rejoins after its connection dropped, is sent the Player's newest Game again if that
+   * one has ended, with what each Account earned as it stands then, rather than told the Player has no active Game, so
+   * earnings worked out while the tab was away still reach it. Its Socket.IO `auth` is read again on each connection.
+   */
+  showingEndedGame?: boolean;
 }
 
 /**
@@ -86,7 +93,8 @@ export interface PayoutSnapshot extends Prize {
 /**
  * What an Account earned from a won Game, as its Player sees it. The snapshot that ends the Game says it's being worked
  * out, and a later one what it was, or that it couldn't be worked out, such as while the database is down. A Player who
- * has gone on to another Game by then isn't sent the later one.
+ * has gone on to another Game by then isn't sent the later one. A tab that Rejoins while showing the won Game is sent it
+ * again, with its earnings as they stand then (see `HandshakeAuth.showingEndedGame`).
  */
 export type EarningsSnapshot =
   | { state: "calculating" }
@@ -300,11 +308,15 @@ export interface ClientToServerEvents {
 /** Events the server sends to the web app. */
 export interface ServerToClientEvents {
   /**
-   * The Player's Game, sent when they connect while in an active Game, and after every change to it, including one of
-   * its Players becoming Away or coming back.
+   * The Player's Game, sent when they connect while in an active Game, or while the tab shows a Game that has ended and
+   * it's still their newest (see `HandshakeAuth.showingEndedGame`), and after every change to it, including one of its
+   * Players becoming Away or coming back.
    */
   game: (game: GameSnapshot) => void;
-  /** Sent when a Player connects without an active Game, so the web app shows the start screen. */
+  /**
+   * Sent when a Player connects without an active Game, so the web app shows the start screen, unless the tab shows a
+   * Game that has ended and is sent it again instead.
+   */
   noActiveGame: () => void;
   /**
    * The Account the browser is signed in to, or null for a Guest, sent as soon as the tab connects, before its Game, and

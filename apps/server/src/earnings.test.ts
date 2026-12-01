@@ -2,6 +2,7 @@ import type { EarningsSnapshot, EconomyConfig, GameMode, GameSnapshot, Handshake
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createMemoryAccountStore, type AccountStore } from "./account-store.js";
+import { devSettingsOff, type DevSettings } from "./dev-settings.js";
 import { startServer, type Connection, type Player, type TestServer } from "./testing.js";
 
 // Values of the tests' own, so tuning the real economy never breaks a test.
@@ -656,6 +657,102 @@ describe("pay that takes a while", () => {
   });
 });
 
+describe("a tab that reconnects while showing a won Game", () => {
+  it("is sent the Game again, with what its Account earned", async () => {
+    await scriptRolls(...everyTokenHome);
+    const luna = signedIn("Luna Lovegood").player;
+    const [host] = await gameInPlay("classic", [luna, server.createPlayer()]);
+    await hostBringsEveryTokenHome(host);
+    const paid = await earningsSentTo(host);
+    await host.close();
+
+    const tab = await luna.connect({ showingEndedGame: true });
+
+    const message = await tab.nextMessage();
+    expect(message).toMatchObject({ event: "game", game: { state: "won", earnings: paid } });
+  });
+
+  it("is told its Account's earnings are still being worked out, then what they were", async () => {
+    const accounts = createMemoryAccountStore();
+    let recordPay = () => {};
+    const payRecorded = new Promise<void>((resolve) => {
+      recordPay = resolve;
+    });
+    const slowAccounts: AccountStore = {
+      ...accounts,
+      payForGame: async (...args) => {
+        await payRecorded;
+        return accounts.payForGame(...args);
+      },
+    };
+    await server.close();
+    server = await startServer({
+      economy,
+      now: () => new Date(time),
+      accounts: slowAccounts,
+      randomInt: scripted(42, 0, ...everyTokenHome.map((roll) => roll - 1)),
+    });
+    const luna = signedIn("Luna Lovegood").player;
+    const [host] = await gameInPlay("classic", [luna, server.createPlayer()]);
+    await hostBringsEveryTokenHome(host);
+    await host.close();
+
+    const tab = await luna.connect({ showingEndedGame: true });
+    const message = await tab.nextMessage();
+    recordPay();
+
+    expect(message).toMatchObject({ event: "game", game: { state: "won", earnings: { state: "calculating" } } });
+    expect(await earningsSentTo(tab)).toEqual({
+      state: "paid", coins: 20, xp: 100, coinsHeldBack: 0, coinCapLeft: 30, balance: { coins: 120, xp: 110 },
+    });
+  });
+
+  it("is told its Account's earnings couldn't be worked out, if they couldn't", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const failingAccountId = "3f1c9a52-7d4e-4b8a-9e21-5c6d7e8f9a0b";
+    await server.close();
+    server = await startServer(
+      { economy, now: () => new Date(time), randomInt: scripted(42, 0, ...everyTokenHome.map((roll) => roll - 1)) },
+      { devSettings: { ...devSettingsOff, failingAccountId } },
+    );
+    const luna = server.createPlayer();
+    luna.signIn({ accountId: failingAccountId, name: "Luna Lovegood" });
+    const [host] = await gameInPlay("classic", [luna, server.createPlayer()]);
+    await hostBringsEveryTokenHome(host);
+    await earningsSentTo(host);
+    await host.close();
+
+    const tab = await luna.connect({ showingEndedGame: true });
+
+    expect(await tab.nextMessage()).toMatchObject({ event: "game", game: { earnings: { state: "failed" } } });
+  });
+
+  it("is told it has no active Game when it isn't showing one that has ended", async () => {
+    await scriptRolls(...everyTokenHome);
+    const luna = signedIn("Luna Lovegood").player;
+    const [host] = await gameInPlay("classic", [luna, server.createPlayer()]);
+    await hostBringsEveryTokenHome(host);
+    await earningsSentTo(host);
+    await host.close();
+
+    const tab = await luna.connect();
+
+    expect(await tab.nextMessage()).toEqual({ event: "noActiveGame" });
+  });
+
+  it("is never sent a Game its Player Left", async () => {
+    const luna = signedIn("Luna Lovegood").player;
+    const [host, joiner] = await gameInPlay("classic", [server.createPlayer(), luna]);
+    await joiner.leaveGame();
+    await wonGameSentTo(host);
+    await joiner.close();
+
+    const tab = await luna.connect({ showingEndedGame: true });
+
+    expect(await tab.nextMessage()).toEqual({ event: "noActiveGame" });
+  });
+});
+
 describe("an Account's pay that fails", () => {
   /**
    * Restarts the server with an Account store whose pay fails, as when a database connection drops, for the Account
@@ -724,6 +821,58 @@ describe("an Account's pay that fails", () => {
       `Account ${luna.accountId} couldn't be paid for Game ${(await server.gameResults())[0]?.gameId}:`,
       "Connection terminated unexpectedly",
     );
+  });
+});
+
+describe("the development settings", () => {
+  /** Restarts the server with these development settings, and the Host's Rolls bringing every Token Home. */
+  const withDevSettings = async (devSettings: Partial<DevSettings>) => {
+    await server.close();
+    server = await startServer(
+      { economy, now: () => new Date(time), randomInt: scripted(42, 0, ...everyTokenHome.map((roll) => roll - 1)) },
+      { devSettings: { ...devSettingsOff, ...devSettings } },
+    );
+  };
+
+  it("can make each try to pay an Account wait first, so its earnings show as being worked out", async () => {
+    await withDevSettings({ payDelay: 300 });
+    const [host] = await gameInPlay("classic", [signedIn("Luna Lovegood").player, server.createPlayer()]);
+    await hostBringsEveryTokenHome(host);
+    const wonAt = Date.now();
+
+    expect(await earningsSentTo(host)).toMatchObject({ state: "paid", coins: 20, xp: 100 });
+    expect(Date.now() - wonAt).toBeGreaterThanOrEqual(250);
+  });
+
+  it("can make one Account's pay fail, while the others are paid", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const failingAccountId = "3f1c9a52-7d4e-4b8a-9e21-5c6d7e8f9a0b";
+    await withDevSettings({ failingAccountId });
+    const luna = server.createPlayer();
+    luna.signIn({ accountId: failingAccountId, name: "Luna Lovegood" });
+    const [host, joiner] = await gameInPlay("classic", [luna, signedIn("Ginny Weasley").player]);
+
+    await hostBringsEveryTokenHome(host);
+
+    expect(await earningsSentTo(host)).toEqual({ state: "failed" });
+    expect(await earningsSentTo(joiner)).toMatchObject({ state: "paid", coins: 5, xp: 40 });
+  });
+
+  it("can start the server's clock at a time of their own, from which it runs on", async () => {
+    // 23:59 IST, a minute before the Coin cap resets.
+    await withDevSettings({ clockStart: new Date("2026-11-30T18:29:00.000Z") });
+    const luna = signedIn("Luna Lovegood");
+    await server.playerWithNoGame(luna.player);
+    // The real clock moves on two minutes, so the server's reads 00:01 IST, after the reset.
+    time = "2026-11-30T03:02:00.000Z";
+    const [host] = await gameInPlay("classic", [luna.player, server.createPlayer()]);
+    await hostBringsEveryTokenHome(host);
+    await earningsSentTo(host);
+
+    expect((await server.ledger(luna.accountId)).map((entry) => [entry.source, entry.at])).toEqual([
+      ["signUpBonus", "2026-11-30T18:29:00.000Z"],
+      ["game", "2026-11-30T18:31:00.000Z"],
+    ]);
   });
 });
 

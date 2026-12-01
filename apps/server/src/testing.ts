@@ -21,7 +21,9 @@ import type {
 } from "@ludo/shared";
 
 import { createMemoryAccountStore, type LedgerEntry } from "./account-store.js";
+import type { Config } from "./config.js";
 import type { DebugGames } from "./debug-games.js";
+import { devSettingsOff } from "./dev-settings.js";
 import { createMemoryGameResultStore, type GameResult } from "./game-results.js";
 import { playerIdCookieName } from "./identity.js";
 import { createGameServer, type GameServerOptions } from "./server.js";
@@ -30,7 +32,6 @@ import { localSessionCookieName, type SessionAccount } from "./sessions.js";
 export const webOrigin = "http://localhost:8083";
 
 export const webAppUrl = `${webOrigin}/ludo`;
-
 /** What the server sent a connection, in the order it arrived. */
 type Message = { event: "game"; game: GameSnapshot } | { event: "noActiveGame" };
 
@@ -173,19 +174,20 @@ export interface TestServer {
  * Starts the server, keeping the results of finished Games in memory, where `gameResults` reads them, unless
  * `options.gameResults` is given. `options.randomInt` scripts its random choices, such as Game codes, and `options.now`
  * the times its Games are created and saved. Sessions are checked by a fake of `accounts`, which knows those a
- * Player's `signIn` starts, unless `options.checkSession` is given. The local session cookie is read, unless
- * `sessionCookieName` is given.
+ * Player's `signIn` starts, unless `options.checkSession` is given. `config` changes the server's config from a local
+ * one, which reads the local session cookie and has every development setting off.
  */
 export const startServer = async (
   options?: GameServerOptions,
-  sessionCookieName = localSessionCookieName,
+  config: Partial<Pick<Config, "sessionCookieName" | "devSettings">> = {},
 ): Promise<TestServer> => {
+  const { sessionCookieName = localSessionCookieName, devSettings = devSettingsOff } = config;
   const resultStore = createMemoryGameResultStore();
   const accountStore = createMemoryAccountStore();
   // The fake of `accounts`: each Session's token, and the Account it's for.
   const sessions = new Map<string, SessionAccount>();
   const server = createGameServer(
-    { port: 0, webOrigins: [webOrigin], webAppUrl, databaseUrl: null, sessionCookieName },
+    { port: 0, webOrigins: [webOrigin], webAppUrl, databaseUrl: null, sessionCookieName, devSettings },
     // AI Players act at once, unless a test is about their pace.
     {
       paceAiPlayers: false,
@@ -391,7 +393,7 @@ export const startServer = async (
 
   const restartWithRandomNumbers = async (...numbers: number[]) => {
     await close();
-    return startServer({ ...options, randomInt: () => numbers.shift() ?? 0 }, sessionCookieName);
+    return startServer({ ...options, randomInt: () => numbers.shift() ?? 0 }, config);
   };
 
   return {
