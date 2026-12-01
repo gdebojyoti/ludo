@@ -143,7 +143,7 @@ export const createMemoryGameStore = (): GameStore => {
 };
 
 /** Whether the Game is still going, rather than ended. The Lobby counts. */
-const isActive = (game: Game) => game.state === "lobby" || game.state === "playing";
+export const isActive = (game: Game) => game.state === "lobby" || game.state === "playing";
 
 const isPlayerIn = (game: Game, playerId: string) => game.players.some((player) => player.playerId === playerId);
 

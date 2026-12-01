@@ -455,6 +455,15 @@ export const createGameService = (
   const findLastGame = oneAtATime(async (playerId: string) => store.findLastGameByPlayer(playerId));
 
   /**
+   * Hands `use` the newest Game the Player is still in, as `findLastGame` finds it, which is their active Game if they
+   * have one. Like `withActiveGame`, it runs in turn with the commands, so whatever it sends can't arrive after a newer
+   * Game, such as the one that says what its Accounts earned.
+   */
+  const withLastGame = oneAtATime(async (playerId: string, use: (game: Game | undefined) => void) => {
+    use(await store.findLastGameByPlayer(playerId));
+  });
+
+  /**
    * Up to `limit` Games, whatever their state, the newest created first, with how many Games there are in all. It runs
    * in turn with the commands, so the count and the Games are read with no command between them.
    */
@@ -473,6 +482,7 @@ export const createGameService = (
     signIn,
     withActiveGame,
     findLastGame,
+    withLastGame,
     findNewestGames,
   };
 };

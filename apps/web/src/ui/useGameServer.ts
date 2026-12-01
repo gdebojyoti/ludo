@@ -45,12 +45,19 @@ export const useGameServer = (playerName: string) => {
   // Read when a command is sent, so picking a new Player name doesn't reconnect.
   const playerNameRef = useRef(playerName);
 
+  // Read as each connection opens, so a Rejoin while a Game that has ended is shown is sent it again.
+  const gameRef = useRef(game);
+
   useEffect(() => {
     playerNameRef.current = playerName;
   }, [playerName]);
 
   useEffect(() => {
-    const socket = connectToServer();
+    gameRef.current = game;
+  }, [game]);
+
+  useEffect(() => {
+    const socket = connectToServer(() => !!gameRef.current && isOver(gameRef.current));
     socketRef.current = socket;
     // How many snapshots of the Player's Game the server has sent, so a reply that arrives after one can tell it's
     // out of date.
@@ -84,8 +91,8 @@ export const useGameServer = (playerName: string) => {
     socket.on("noActiveGame", async () => {
       // A Join link is used once. The start screen waits for the reply, so it doesn't flash up before the Lobby.
       const gameCode = gameCodeInAddress();
-      // A Game that's over frees its Players, so the server sends this when a tab reconnects while showing one.
-      // Its result stays up until the Player goes back to the start.
+      // A tab that reconnects while showing a Game that's over is sent it again, but this, if the server no longer has
+      // it, such as after a restart. Its result stays up until the Player goes back to the start.
       if (gameCode === null) {
         sawGame(null);
         return setGame((shown) => (shown && isOver(shown) ? shown : null));
