@@ -2,6 +2,7 @@ import { useState } from "react";
 import { LucideProvider } from "lucide-react";
 import type { SnapshotBoard } from "@ludo/shared";
 import { track } from "./analytics";
+import { BalanceContext } from "./balance";
 import BoardScreen from "./BoardScreen";
 import CancelledScreen from "./CancelledScreen";
 import ComingSoonScreen from "./ComingSoonScreen";
@@ -148,7 +149,9 @@ export default function Ludo() {
         <main className="relative mx-auto flex min-h-dvh w-full max-w-[430px] flex-col bg-ludo-page xl:max-w-none">
           <Snowfall />
           <ServerStatus status={status} />
-          <div className="relative flex flex-1 flex-col">{screen()}</div>
+          <BalanceContext value={knownBalance}>
+            <div className="relative flex flex-1 flex-col">{screen()}</div>
+          </BalanceContext>
         </main>
       </div>
     </LucideProvider>
