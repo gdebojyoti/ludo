@@ -1,7 +1,18 @@
-import { classicRules, seatsClockwise, tokensReachHome, type GameMode, type Seat, type SnapshotBoard } from "@ludo/shared";
-import { homeCountAt, howWonAt, playerNameAt, seatViewOf, winnerAt } from "./boardView";
+import {
+  seatsClockwise,
+  type EarningsSnapshot,
+  type GameMode,
+  type PayoutSnapshot,
+  type Seat,
+  type SnapshotBoard,
+  type SnapshotSeat,
+} from "@ludo/shared";
+import { howWonAt, playerNameAt, seatViewOf, winnerAt } from "./boardView";
 import BottomBar from "./BottomBar";
 import Button from "./Button";
+import Coin from "./Coin";
+import EarningsCard from "./EarningsCard";
+import GuestOffer from "./GuestOffer";
 import Header from "./Header";
 import { boardMessages, commonMessages, resultMessages } from "./messages";
 import PlayerAvatar from "./PlayerAvatar";
@@ -10,31 +21,36 @@ interface Props {
   mode: GameMode;
   /** The Board of a won Game. */
   board: SnapshotBoard;
+  /** What the viewer's Account earned from the Game; null for a Guest. */
+  earnings: EarningsSnapshot | null;
+  /** What the viewer's Standing pays, and why it's less than against people, if it is. */
+  payout: PayoutSnapshot | null;
   onBackToStart: () => void;
 }
 
-const tokenSpots = Array.from({ length: classicRules.tokensPerSeat }, (_, spot) => spot);
-
-export default function ResultScreen({ mode, board, onBackToStart }: Props) {
+export default function ResultScreen({ mode, board, earnings, payout, onBackToStart }: Props) {
   const winner = winnerAt(board);
   const viewer = board.seat;
   const colours = (seat: Seat) => seatViewOf(board, seat);
   const winnerName = playerNameAt(board, winner);
-  const homeCount = (seat: Seat) => homeCountAt(board, seat);
-  // Everyone else, by Standing, so those who Left come last, and those who share one in Seat order from the viewer's.
-  const others = board.seats
+  const viewerStanding = board.seats[viewer]?.standing ?? null;
+  // Every Player, by Standing, so the winner is first and those who Left come last, and those who share one in Seat
+  // order from the viewer's.
+  const standings = board.seats
     .map((seat, index) => ({ ...seat, index }))
-    .filter(({ playerName, index }) => playerName !== null && index !== winner)
+    .filter(({ playerName }) => playerName !== null)
     .sort((a, b) => {
       const byStanding = (a.standing ?? 0) - (b.standing ?? 0);
       return byStanding || seatsClockwise(viewer, a.index) - seatsClockwise(viewer, b.index);
     });
-  // Whether it's the viewer, then where a Player finished, or that they Left, which puts them last.
-  const notes = (seat: Seat, left: boolean, standing: number | null) => {
-    const standingNote = standing === null ? "" : resultMessages.standing(standing);
-    return [seat === viewer ? commonMessages.you : "", left ? boardMessages.left : standingNote]
-      .filter(Boolean)
-      .join(" · ");
+  // Under the name: whether it's the viewer, then that they Left, are an AI Player or a Guest. An Account says nothing.
+  const about = (seat: SnapshotSeat, index: Seat) => {
+    const kind = () => {
+      if (seat.left) return boardMessages.left;
+      if (seat.aiPlayer) return resultMessages.aiPlayer;
+      return seat.signedIn ? "" : resultMessages.guest;
+    };
+    return [index === viewer ? commonMessages.you : "", kind()].filter(Boolean).join(" · ");
   };
 
   const named = (seat: Seat) => ({ playerName: playerNameAt(board, seat), isOwn: seat === viewer });
@@ -44,6 +60,15 @@ export default function ResultScreen({ mode, board, onBackToStart }: Props) {
     if (how === "othersLeft") return resultMessages.othersLeft;
     if (how === "allHome") return resultMessages.allHome;
     return resultMessages.capture(named(winner), captured.map(({ seat }) => named(seat)));
+  };
+
+  // What the viewer earned, as an Account, or the offer of it, as a Guest, when an Account in their place would have
+  // earned something.
+  const yourEarnings = () => {
+    if (viewerStanding === null) return null;
+    if (earnings) return <EarningsCard mode={mode} standing={viewerStanding} earnings={earnings} payout={payout} />;
+    if (payout && (payout.coins > 0 || payout.xp > 0)) return <GuestOffer standing={viewerStanding} payout={payout} />;
+    return null;
   };
 
   // On desktop, the header is a bar across the window, and the rest is in a phone-width column down the middle. The
@@ -56,67 +81,106 @@ export default function ResultScreen({ mode, board, onBackToStart }: Props) {
           xl:pt-10 xl:pb-12"
       >
         <section
-          className="flex flex-col items-center gap-3 rounded-[22px] border-t-8 bg-ludo-card px-[22px] py-[26px]
-            text-center text-ludo-ink"
+          className="flex items-center gap-4 rounded-[22px] border-t-8 bg-ludo-card py-[18px] pr-[18px] pl-5
+            text-ludo-ink"
           style={{ borderTopColor: colours(winner).colour }}
         >
-          {/* Desktop only: on phones, the header says so. */}
-          <h2 className="m-0 hidden text-xs font-bold tracking-[0.14em] text-ludo-ink-muted uppercase xl:block">
-            {resultMessages.won}
-          </h2>
           <PlayerAvatar
             playerName={winnerName}
             colours={colours(winner)}
             ringed
-            className="size-[72px] border-[3px]! border-ludo-card-raised! text-[30px] font-normal!"
+            className="size-14 border-[3px]! border-ludo-card-raised! text-2xl font-normal!"
             signedIn={board.seats[winner]?.signedIn ?? false}
             isOwn={winner === viewer}
           />
-          <h1 className="m-0 font-ludo-display text-[30px] leading-[1.15] font-normal wrap-anywhere" aria-live="polite">
-            {resultMessages.winner(winnerName, winner === viewer)}
-          </h1>
-          <p className="m-0 text-sm text-ludo-ink-muted">{howWon()}</p>
-        </section>
-        {/* No Token reaches Home in a Game mode without it, so there's no count to show. */}
-        {tokensReachHome(mode) && others.length > 0 && (
-          <section className="flex flex-col gap-2.5">
-            <h2 className="m-0 text-xs font-semibold tracking-widest text-ludo-on-page-muted uppercase">
-              {resultMessages.tokensHomeHeading}
+          <div className="flex min-w-0 flex-col gap-1">
+            {/* Desktop only: on phones, the header says so. */}
+            <h2 className="m-0 hidden text-xs font-bold tracking-[0.14em] text-ludo-ink-muted uppercase xl:block">
+              {resultMessages.won}
             </h2>
-            {others.map(({ playerName, left, standing, signedIn, index }) => (
-              <div
-                key={index}
-                className="flex items-center gap-3 rounded-[14px] border border-ludo-row-line bg-ludo-row px-3.5 py-3"
-              >
-                <PlayerAvatar
-                  playerName={playerName ?? ""}
-                  colours={colours(index)}
-                  signedIn={signedIn}
-                  isOwn={index === viewer}
-                />
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="text-[15px] leading-tight font-semibold wrap-anywhere">{playerName}</span>
-                  <span className="text-xs text-ludo-on-page-muted">{notes(index, left, standing)}</span>
-                </span>
-                <span
-                  className="flex flex-none gap-1"
-                  role="img"
-                  aria-label={resultMessages.tokensHome(homeCount(index))}
+            <h1 className="m-0 font-ludo-display text-2xl leading-[1.15] font-normal wrap-anywhere" aria-live="polite">
+              {resultMessages.winner(winnerName, winner === viewer)}
+            </h1>
+            <p className="m-0 text-[13px] text-ludo-ink-muted">{howWon()}</p>
+          </div>
+        </section>
+        {yourEarnings()}
+        <section className="flex flex-col gap-2">
+          <h2 className="m-0 text-xs font-semibold tracking-widest text-ludo-on-page-muted uppercase">
+            {resultMessages.standingsHeading}
+          </h2>
+          <ol className="m-0 flex list-none flex-col gap-2 p-0">
+            {standings.map((seat) => {
+              const { playerName, standing, signedIn, earnings: seatEarnings, index } = seat;
+              const isViewer = index === viewer;
+              const line = about(seat, index);
+              // Each Account's Coins and XP, once paid. Nothing while they're worked out, or if they couldn't be.
+              const paid = seatEarnings?.state === "paid" && (seatEarnings.coins > 0 || seatEarnings.xp > 0)
+                ? seatEarnings
+                : null;
+              // The viewer's own row stands out, outlined in ivory and named in gold, as in the Lobby. Its edge is
+              // thicker, so it has less padding, to stay the same size.
+              return (
+                <li
+                  key={index}
+                  className={`flex items-center gap-2.5 rounded-[14px] ${
+                    isViewer
+                      ? "border-[1.5px] border-ludo-on-page bg-ludo-on-page/13 px-[11.5px] py-[9.5px]"
+                      : "border border-ludo-row-line bg-ludo-row px-3 py-2.5"
+                  }`}
                 >
-                  {tokenSpots.map((spot) => (
-                    <span
-                      key={spot}
-                      className={`size-3 rounded-full border-[1.5px] ${
-                      spot < homeCount(index) ? "border-ludo-on-page" : "border-ludo-on-page/40"
+                  <span
+                    className={`w-[34px] flex-none font-ludo-display text-[17px] ${
+                      standing === 1 ? "text-ludo-accent-light" : ""
                     }`}
-                      style={spot < homeCount(index) ? { backgroundColor: colours(index).colour } : {}}
-                    />
-                  ))}
-                </span>
-              </div>
-            ))}
-          </section>
-        )}
+                  >
+                    {standing !== null && resultMessages.standing(standing)}
+                  </span>
+                  <PlayerAvatar
+                    playerName={playerName ?? ""}
+                    colours={colours(index)}
+                    signedIn={signedIn}
+                    isOwn={isViewer}
+                  />
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span
+                      className={`text-[15px] leading-tight wrap-anywhere ${
+                        isViewer ? "font-bold text-ludo-accent-light" : "font-semibold"
+                      }`}
+                    >
+                      {playerName}
+                    </span>
+                    {line && (
+                      <span
+                        className={`text-xs ${
+                          isViewer ? "font-semibold text-ludo-accent-light" : "text-ludo-on-page-muted"
+                        }`}
+                      >
+                        {line}
+                      </span>
+                    )}
+                  </span>
+                  {paid && (
+                    <span className="flex flex-none flex-col items-end gap-[3px]">
+                      {paid.coins > 0 && (
+                        <span className="inline-flex items-center gap-[5px] text-sm font-bold">
+                          <Coin size={14} />
+                          {resultMessages.coinsEarned(paid.coins)}
+                          <span className="sr-only">{` ${resultMessages.coinsLabel}`}</span>
+                        </span>
+                      )}
+                      {paid.xp > 0 && (
+                        <span className="text-xs font-semibold text-ludo-accent-light">
+                          {resultMessages.xpEarned(paid.xp)}
+                        </span>
+                      )}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        </section>
         <div className="flex-1 xl:hidden" />
         <BottomBar className="-mb-9">
           <Button variant="accent" onClick={onBackToStart}>

@@ -16,7 +16,7 @@ afterEach(async () => {
 const inYard = Array.from({ length: 4 }, () => ({ area: "yard" }));
 
 /** A Seat before the Game is won: nobody in it has Left, is Away or signed in, or has a Standing or earnings yet. */
-const seatInPlay = { left: false, away: false, signedIn: false, standing: null, earnings: null };
+const seatInPlay = { left: false, away: false, signedIn: false, aiPlayer: false, standing: null, earnings: null };
 
 const emptySeat = { ...seatInPlay, playerName: null, tokens: [] };
 
@@ -45,7 +45,7 @@ describe("the Host starting the Game", () => {
     const board = {
       seats, turn: 0, rolled: false, lastRoll: null, lastMove: null, moves: [], extraRoll: false, winner: null,
     };
-    const game = { mode: "classic", state: "playing", gameCode: null, players, earnings: null };
+    const game = { mode: "classic", state: "playing", gameCode: null, players, earnings: null, payout: null };
     expect(await host.nextMessage()).toEqual({
       event: "game",
       game: { ...game, isHost: true, board: { ...board, seat: 0 } },

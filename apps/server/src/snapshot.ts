@@ -20,6 +20,7 @@ export type IsAway = (playerId: string) => boolean;
  * proof of who a Player is.
  */
 export const toSnapshot = (game: Game, playerId: string, isAway: IsAway): GameSnapshot => {
+  const viewer = game.players.find((player) => player.playerId === playerId);
   return {
     mode: game.mode,
     state: game.state,
@@ -27,7 +28,8 @@ export const toSnapshot = (game: Game, playerId: string, isAway: IsAway): GameSn
     isHost: game.hostId === playerId,
     players: game.players.map((player) => toSnapshotPlayer(game, player, isAway)),
     board: game.board && toSnapshotBoard(game, game.board, playerId, isAway),
-    earnings: toSnapshotEarnings(game, game.players.find((player) => player.playerId === playerId)),
+    earnings: toSnapshotEarnings(game, viewer),
+    payout: game.state === "won" ? viewer?.payout ?? null : null,
   };
 };
 
@@ -68,6 +70,7 @@ const toSnapshotSeat = (game: Game, seat: GameSeat, standing: number | null, isA
     left: seat.leaverName !== null,
     away: seat.playerId !== null && isAway(seat.playerId),
     signedIn: seat.accountId !== null,
+    aiPlayer: seat.joinedVia === "mcp",
     tokens: seat.tokens,
     standing,
     earnings: toSeatEarnings(game, player),

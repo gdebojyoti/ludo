@@ -1,5 +1,6 @@
 // The Socket.IO event contract between the web app and the server.
 // Both sides type their sockets with these, so a change here is checked on both.
+import type { PayoutReason, Prize } from "./economy.js";
 import type { GameMode, Seat, SeatToken, TokenPosition } from "./rules.js";
 import type { Settings } from "./settings.js";
 
@@ -46,6 +47,17 @@ export interface GameSnapshot {
    * is won. Never anyone else's.
    */
   earnings: EarningsSnapshot | null;
+  /**
+   * What the viewer's Standing pays, once the Game is won, worked out from the Game alone, before the Coin cap, and why
+   * it's less than it would be against humans, if it is. For an Account, what the Coin cap was applied to; for a Guest,
+   * what an Account would have earned. Null for an AI Player, and before the Game is won.
+   */
+  payout: PayoutSnapshot | null;
+}
+
+/** What a Player's Standing in a won Game pays, before the Coin cap, and why it's less than it would be, if it is. */
+export interface PayoutSnapshot extends Prize {
+  reason: PayoutReason | null;
 }
 
 /**
@@ -153,6 +165,8 @@ export interface SnapshotSeat {
    * Never which Account. False for an empty Seat.
    */
   signedIn: boolean;
+  /** Whether the Seat's Player is an AI Player, who joined over MCP (ADR-0008). False for an empty Seat. */
+  aiPlayer: boolean;
   /** Where each of the Seat's Tokens is. An empty Seat has none. */
   tokens: TokenPosition[];
   /**

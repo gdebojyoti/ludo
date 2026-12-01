@@ -32,6 +32,7 @@ const economy: EconomyConfig = {
   dailyCoinCap: 50,
   dailyReset: { utcOffsetMinutes: 330 },
   signUpBonus: { coins: 100, xp: 10 },
+  xpPerLevel: 200,
 };
 
 // 08:30 IST on 30 November, in the day the Coin cap counts from 00:00 IST that morning.
@@ -121,6 +122,14 @@ const seatsWorkedOut = async (tab: Connection): Promise<GameSnapshot> => {
   }
 };
 
+/** Reads the Games sent to the tab until a won one, and returns it. */
+const wonGameSentTo = async (tab: Connection): Promise<GameSnapshot> => {
+  for (;;) {
+    const message = await tab.nextMessage();
+    if (message.event === "game" && message.game.state === "won") return message.game;
+  }
+};
+
 /** Every state of the earnings in every Game sent to the tab, read or not, null for none. */
 const earningsStatesSentTo = (tab: Connection) => {
   return tab.received().flatMap((json) => {
@@ -164,6 +173,21 @@ describe("a Classic Game won between Accounts and a Guest", () => {
       const game = await seatsWorkedOut(tab);
       expect(game.board?.seats.map((seat) => seat.earnings)).toEqual(earnings);
     }
+  });
+
+  it("tells an Account and a Guest alike, as it's won, what their Standing pays, and no reason it's less", async () => {
+    await scriptRolls(...everyTokenHome);
+    const tabs = await gameInPlay("classic", [signedIn("Luna").player, server.createPlayer(), signedIn("Ginny").player]);
+
+    await hostBringsEveryTokenHome(tabs[0]);
+
+    // Luna wins, and the Guest and Ginny tie for 2nd of 3.
+    const payouts = await Promise.all(tabs.map(async (tab) => (await wonGameSentTo(tab)).payout));
+    expect(payouts).toEqual([
+      { coins: 30, xp: 120, reason: null },
+      { coins: 10, xp: 60, reason: null },
+      { coins: 10, xp: 60, reason: null },
+    ]);
   });
 
   it("tells each Account, as the Game is won, that its earnings are being worked out", async () => {
@@ -264,6 +288,15 @@ describe("a Game against AI Players", () => {
     expect(await server.ledger(lunaId)).toMatchObject([{}, { coins: 0, xp: 50, againstHumans: false }]);
   });
 
+  it("says why on what the Standing pays, and marks the AI Player's Seat for everyone", async () => {
+    const { host } = await wonAgainstAnAi();
+
+    const won = await wonGameSentTo(host);
+    expect(won.payout).toEqual({ coins: 0, xp: 50, reason: "onlyAiOpponents" });
+    // Luna's Seat 0, and the AI Player's Seat 2, opposite.
+    expect(won.board?.seats.map((seat) => seat.aiPlayer)).toEqual([false, false, true, false]);
+  });
+
   it("pays in full with a Guest who joined through the web app among the opponents", async () => {
     const { host, lunaId } = await wonAgainstAnAi({ withGuest: true });
 
@@ -299,6 +332,7 @@ describe("a Game won by forfeit", () => {
 
     await joiner.leaveGame();
 
+    expect((await wonGameSentTo(host)).payout).toEqual({ coins: 0, xp: 0, reason: "endedEarly" });
     expect(await earningsSentTo(host)).toEqual({ state: "paid", coins: 0, xp: 0, coinsHeldBack: 0, coinCapLeft: 50 });
     expect(await server.ledger(luna.accountId)).toMatchObject([{ source: "signUpBonus" }]);
   });

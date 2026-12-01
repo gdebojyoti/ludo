@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { dayStartedAt, payout, type EconomyConfig, type PayoutFor } from "./economy.js";
+import {
+  dayEndsAt,
+  dayStartedAt,
+  levelOf,
+  payout,
+  payoutReason,
+  type EconomyConfig,
+  type PayoutFor,
+} from "./economy.js";
 
 // Values of the tests' own, so tuning the real economy never breaks a test. The real values are checked in
 // config/economy.test.ts.
@@ -31,6 +39,7 @@ const economy: EconomyConfig = {
   dailyCoinCap: 200,
   dailyReset: { utcOffsetMinutes: 330 },
   signUpBonus: { coins: 100, xp: 50 },
+  xpPerLevel: 200,
 };
 
 /** A Player who finished a 4-Player Classic Game against humans, played for 30 Turns, in this Standing. */
@@ -146,6 +155,45 @@ describe("the payout for a Game where every opponent is an AI Player", () => {
   });
 });
 
+describe("why a payout is less than the Standing pays against humans", () => {
+  it("is nothing for a Game against humans", () => {
+    expect(payoutReason(finished(1), economy)).toBeNull();
+  });
+
+  it("is that the Game ended too early, when it ended by forfeit before the minimum number of Turns", () => {
+    expect(payoutReason(finished(1, { endedByForfeit: true, turnsPlayed: 9 }), economy)).toBe("endedEarly");
+  });
+
+  it("is only that the Game ended too early, even when every opponent was an AI Player, as it pays nothing", () => {
+    const againstAi = finished(1, { endedByForfeit: true, turnsPlayed: 9, againstHumans: false });
+
+    expect(payoutReason(againstAi, economy)).toBe("endedEarly");
+  });
+
+  it("is nothing for a Game ended by forfeit at the minimum number of Turns", () => {
+    expect(payoutReason(finished(1, { endedByForfeit: true, turnsPlayed: 10 }), economy)).toBeNull();
+  });
+
+  it("is that every opponent was an AI Player", () => {
+    expect(payoutReason(finished(2, { againstHumans: false }), economy)).toBe("onlyAiOpponents");
+  });
+
+  it("is nothing for a Player who Left, who earns nothing whatever the Game", () => {
+    expect(payoutReason(finished(4, { left: true, againstHumans: false }), economy)).toBeNull();
+  });
+});
+
+describe("the Level", () => {
+  it.each([
+    [0, { level: 1, xpIntoLevel: 0, xpForNextLevel: 200 }],
+    [199, { level: 1, xpIntoLevel: 199, xpForNextLevel: 200 }],
+    [200, { level: 2, xpIntoLevel: 0, xpForNextLevel: 200 }],
+    [470, { level: 3, xpIntoLevel: 70, xpForNextLevel: 200 }],
+  ])("of an Account with %i XP is one more for each Level's worth of XP, from Level 1", (xp, level) => {
+    expect(levelOf(xp, economy)).toEqual(level);
+  });
+});
+
 describe("the start of the day the Coin cap counts", () => {
   it.each([
     ["at 00:00 IST, the reset itself", "2026-11-29T18:30:00.000Z", "2026-11-29T18:30:00.000Z"],
@@ -154,5 +202,15 @@ describe("the start of the day the Coin cap counts", () => {
     ["just before the next 00:00 IST", "2026-11-30T18:29:59.999Z", "2026-11-29T18:30:00.000Z"],
   ])("is the latest 00:00 IST: %s", (_, now, start) => {
     expect(dayStartedAt(new Date(now), economy.dailyReset).toISOString()).toBe(start);
+  });
+});
+
+describe("the end of the day the Coin cap counts", () => {
+  it.each([
+    ["at 00:00 IST, the reset itself", "2026-11-29T18:30:00.000Z", "2026-11-30T18:30:00.000Z"],
+    ["late in the IST day, early in the UTC one", "2026-11-30T03:00:00.000Z", "2026-11-30T18:30:00.000Z"],
+    ["just before the next 00:00 IST", "2026-11-30T18:29:59.999Z", "2026-11-30T18:30:00.000Z"],
+  ])("is the next 00:00 IST, when the cap resets: %s", (_, now, end) => {
+    expect(dayEndsAt(new Date(now), economy.dailyReset).toISOString()).toBe(end);
   });
 });

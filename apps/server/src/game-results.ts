@@ -1,7 +1,7 @@
 // Where the result of each finished Game is kept, for Coins, XP, Profiles and the Leaderboard to be worked out from.
 // Live Games stay in memory (ADR-0004), but their results outlive the server, in Postgres. Like the Game store, it's an
 // interface, with an in-memory version for the server tests, so they don't need a database.
-import { tokensHome, type GameMode, type Seat } from "@ludo/shared";
+import { tokensHome, type GameMode, type PayoutFor, type Seat } from "@ludo/shared";
 
 import type { Game, JoinedVia } from "./game-store.js";
 import { standingsAt } from "./snapshot.js";
@@ -64,6 +64,24 @@ export const createMemoryGameResultStore = (): MemoryGameResultStore => {
       return result && structuredClone(result);
     },
     results: () => [...results.values()].map((result) => structuredClone(result)),
+  };
+};
+
+/**
+ * What the Player's payout from the finished Game is worked out from (ADR-0012). They played against humans if at least
+ * one other Player joined through the web app, and the Game ended by forfeit if they're the only one who didn't Leave.
+ */
+export const payoutFor = (result: GameResult, player: PlayerResult): PayoutFor => {
+  return {
+    mode: result.mode,
+    players: result.players.length,
+    standing: player.standing,
+    left: player.left,
+    againstHumans: result.players.some((other) => other.seat !== player.seat && other.joinedVia === "webApp"),
+    turnsPlayed: result.turnsPlayed,
+    endedByForfeit: result.players.filter((other) => !other.left).length === 1,
+    captures: player.captures,
+    tokensHome: player.tokensHome,
   };
 };
 

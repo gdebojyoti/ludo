@@ -18,6 +18,7 @@ import {
   legalMoves,
   nextTakenSeat,
   payout,
+  payoutReason,
   rollPlaysOutFor,
   startingTokens,
   tokensHome,
@@ -31,7 +32,7 @@ import {
 
 import type { AccountStore } from "./account-store.js";
 import type { GameNotifier } from "./game-notifier.js";
-import { toGameResult, type GameResult, type GameResultStore, type PlayerResult } from "./game-results.js";
+import { payoutFor, toGameResult, type GameResult, type GameResultStore, type PlayerResult } from "./game-results.js";
 import type {
   Game,
   GameBoard,
@@ -73,19 +74,34 @@ export const createGameService = (
   /**
    * Saves the Game as of `savedAt`, now unless it's given, and publishes it, with the Player who just Left it if
    * they're no longer in it. Published before the command returns, so each Player is sent the change before the reply
-   * to their command. A Game saved as won has just ended, as nothing changes it after that, so its result is kept, and
-   * its Accounts paid.
+   * to their command. A Game saved as won has just ended, as nothing changes it after that, so it's saved with what each
+   * Player's Standing pays, its result is kept, and its Accounts paid.
    */
   const save = async (game: Game, { leaverId, savedAt = timestamp() }: SaveOptions = {}): Promise<Game> => {
-    const saved = { ...game, updatedAt: savedAt };
+    const result = toGameResult(game, savedAt);
+    const saved = { ...(result ? withPayouts(game, result) : game), updatedAt: savedAt };
     await store.save(saved);
     notifier.publish(saved, leaverId);
-    const result = toGameResult(saved, savedAt);
     if (result) {
       keepResult(result);
       payAccounts(saved, result);
     }
     return saved;
+  };
+
+  /**
+   * The won Game, with what each of its Players' Standing pays, and why it's less than against humans, if it is, so a
+   * Guest can be shown what they'd have earned, and an Account why it earned less. None for an AI Player.
+   */
+  const withPayouts = (game: Game, result: GameResult): Game => {
+    const players = game.players.map((player) => {
+      const seat = game.board?.seats.findIndex((other) => other.playerId === player.playerId);
+      const playerResult = result.players.find((other) => other.seat === seat);
+      if (!playerResult || player.joinedVia !== "webApp") return player;
+      const pays = payoutFor(result, playerResult);
+      return { ...player, payout: { ...payout(pays, economy), reason: payoutReason(pays, economy) } };
+    });
+    return { ...game, players };
   };
 
   /**
@@ -110,25 +126,13 @@ export const createGameService = (
     const payable = result.players.filter((player): player is PlayerResult & { accountId: string } => {
       return player.accountId !== null && !player.left;
     });
-    const endedByForfeit = result.players.filter((player) => !player.left).length === 1;
     const endedAt = new Date(result.endedAt);
     const cap = { coins: economy.dailyCoinCap, since: dayStartedAt(endedAt, economy.dailyReset) };
     const pay = async (player: PlayerResult & { accountId: string }): Promise<[string, WorkedOutEarnings]> => {
       const { accountId } = player;
-      const againstHumans = result.players.some((other) => other.seat !== player.seat && other.joinedVia === "webApp");
-      const prize = payout({
-        mode: result.mode,
-        players: result.players.length,
-        standing: player.standing,
-        left: player.left,
-        againstHumans,
-        turnsPlayed: result.turnsPlayed,
-        endedByForfeit,
-        captures: player.captures,
-        tokensHome: player.tokensHome,
-      }, economy);
+      const pays = payoutFor(result, player);
       const { gameId } = result;
-      const gamePay = { accountId, gameId, againstHumans, ...prize, at: endedAt };
+      const gamePay = { accountId, gameId, againstHumans: pays.againstHumans, ...payout(pays, economy), at: endedAt };
       // A failure is most often one database connection that has dropped, which the pool replaces, so a try a moment
       // later works. Paying for a Game already paid returns what was recorded, so a try that did record the pay, but
       // whose answer was lost, doesn't pay twice.
@@ -245,7 +249,7 @@ export const createGameService = (
       state: "lobby",
       gameCode: await newGameCode(),
       hostId: playerId,
-      players: [{ playerId, playerName: playerName.trim(), joinedVia, accountId, earnings: null }],
+      players: [{ playerId, playerName: playerName.trim(), joinedVia, accountId, earnings: null, payout: null }],
       board: null,
       createdAt,
       updatedAt: createdAt,
@@ -274,7 +278,7 @@ export const createGameService = (
     if (accountId !== null && game.players.some((other) => other.accountId === accountId)) {
       return { ok: false, reason: "accountAlreadyInGame" };
     }
-    const player = { playerId, playerName: playerName.trim(), joinedVia, accountId, earnings: null };
+    const player = { playerId, playerName: playerName.trim(), joinedVia, accountId, earnings: null, payout: null };
     const players = [...game.players, player];
     const joined = { ...game, players };
     return { ok: true, game: await save(players.length === classicRules.maxPlayers ? started(joined) : joined) };
