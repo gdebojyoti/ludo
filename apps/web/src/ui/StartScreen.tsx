@@ -4,6 +4,7 @@ import { gameCodeLength, type GameMode, type Prize } from "@ludo/shared";
 import Avatar from "./Avatar";
 import Button from "./Button";
 import CreateGameButton from "./CreateGameButton";
+import LeaderboardButton from "./LeaderboardButton";
 import { commonMessages, startMessages } from "./messages";
 import ProfileButton from "./ProfileButton";
 import { seatView } from "./seatView";
@@ -68,10 +69,11 @@ export default function StartScreen({
       className="relative flex min-h-full flex-1 flex-col overflow-clip px-4 pt-3.5 text-ludo-ink xl:@container
         xl:flex-row xl:p-0"
     >
-      {/* Desktop only: on phones, Settings is a tab. Where it is in the header on the other screens, so it stays put
-          when the Player goes on to the Lobby. That's over the panel, so it's coloured for the panel, and lifted above
-          it, as the panel is positioned too. */}
-      <div className="hidden xl:absolute xl:top-[18.5px] xl:right-8 xl:z-10 xl:block">
+      {/* Desktop only: on phones, the Leaderboard and Settings are tabs. Settings is where it is in the header on the
+          other screens, so it stays put when the Player goes on to the Lobby, with the Leaderboard before it. That's
+          over the panel, so they're coloured for the panel, and lifted above it, as the panel is positioned too. */}
+      <div className="hidden xl:absolute xl:top-[18.5px] xl:right-8 xl:z-10 xl:flex xl:gap-3">
+        <LeaderboardButton signedIn={signedIn} />
         <SettingsButton colours="border-ludo-line text-ludo-ink [--ludo-button-icon-fill:transparent]" />
       </div>
       <div className="flex items-center gap-3.5 xl:hidden">

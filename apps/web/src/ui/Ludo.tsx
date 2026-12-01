@@ -7,6 +7,7 @@ import { BalanceContext } from "./balance";
 import BoardScreen from "./BoardScreen";
 import CancelledScreen from "./CancelledScreen";
 import ComingSoonScreen from "./ComingSoonScreen";
+import LeaderboardScreen from "./LeaderboardScreen";
 import LobbyScreen from "./LobbyScreen";
 import NavBar, { type Tab } from "./NavBar";
 import { ProfilesContext } from "./profiles";
@@ -127,6 +128,7 @@ export default function Ludo() {
     if (tab === "profile") {
       return <ProfileScreen playerName={shownName} signedIn={signedIn} balance={knownBalance} onBack={back} />;
     }
+    if (tab === "leaderboard") return <LeaderboardScreen signedIn={signedIn} onBack={back} />;
     if (tab !== "play") return <ComingSoonScreen tab={tab} onBack={back} />;
     return (
       <StartScreen

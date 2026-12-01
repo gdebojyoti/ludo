@@ -1,6 +1,6 @@
 import { use, useId, type RefObject } from "react";
 import { Swords } from "lucide-react";
-import { economyConfig, levelOf, type PlayerInGame } from "@ludo/shared";
+import { economyConfig, levelOf, type ProfileOf } from "@ludo/shared";
 import Avatar from "./Avatar";
 import { BalanceContext } from "./balance";
 import { closeOnScrimTap } from "./dialog";
@@ -13,8 +13,8 @@ import SupporterBadge from "./SupporterBadge";
 interface Props {
   /** For the avatar that opens it to call showModal() on. */
   ref: RefObject<HTMLDialogElement | null>;
-  /** Which Player in the Game it is. */
-  player: PlayerInGame;
+  /** Which Player in the Game it is, or which Account on the Leaderboard. */
+  player: ProfileOf;
   /** How many times it has been opened: each time, it asks the server for their Profile again. */
   opened: number;
   playerName: string;
@@ -24,14 +24,15 @@ interface Props {
 }
 
 // The Player's Profile, as anyone in their Game sees it, in a sheet that slides up from the bottom of the screen over a
-// scrim, opened by tapping their avatar, on phones only. A tap on the scrim, above it, closes it, as does Escape. For a
+// scrim, opened by tapping their avatar, on phones only, or an entry on the Leaderboard, where on desktop it's a card in
+// the middle of the window instead. A tap on the scrim, above it, closes it, as does Escape. For a
 // Player signed in to an Account, their Level, their stats and the viewer's record against them, from the server as it
 // opens, and the parts that don't exist yet, made up, if the placeholder is switched on (profilePlaceholder.ts); for a
 // Guest, that they have none. The viewer's own Level comes from their XP, as everywhere else.
 export default function PlayerSheet({ ref, player, opened, playerName, signedIn, isOwn }: Props) {
   const nameId = useId();
   const fetched = usePlayerProfile(signedIn ? player : undefined, opened);
-  const profile = fetched.state === "loaded" ? fetched.profile : undefined;
+  const profile = fetched.state === "loaded" ? fetched.value : undefined;
   const placeholder = isOwn ? placeholderProfile : placeholderOtherProfile;
   const showPlaceholder = signedIn && showPlaceholderProfile;
   const balance = use(BalanceContext);
@@ -127,12 +128,14 @@ export default function PlayerSheet({ ref, player, opened, playerName, signedIn,
     <dialog
       ref={ref}
       className="ludo-dialog mx-auto mt-auto mb-0 w-full max-w-[430px] rounded-t-[28px] bg-ludo-card px-4 pt-2.5 pb-7
-        text-left font-ludo-ui text-ludo-ink motion-safe:animate-ludo-sheet-in"
+        text-left font-ludo-ui text-ludo-ink motion-safe:animate-ludo-sheet-in xl:m-auto xl:rounded-[22px] xl:px-5
+        xl:pt-6 xl:shadow-[0_20px_50px_rgba(0,0,0,0.5)] xl:motion-safe:animate-none"
       aria-labelledby={nameId}
       onClick={closeOnScrimTap}
     >
       <div className="flex flex-col gap-4">
-        <span className="h-1 w-10 self-center rounded-sm bg-ludo-board-line" aria-hidden />
+        {/* The sheet's handle, which a card on desktop doesn't have. */}
+        <span className="h-1 w-10 self-center rounded-sm bg-ludo-board-line xl:hidden" aria-hidden />
         <div className="flex items-center gap-3.5">
           {/* In ivory, as in the Lobby, not in a Seat's colour. Framed by a Cosmetic, here the placeholder's. */}
           <span className="relative flex size-20 flex-none items-center justify-center">
