@@ -6,6 +6,7 @@ import {
   levelOf,
   payout,
   payoutReason,
+  signUpBonusFor,
   type EconomyConfig,
   type PayoutFor,
 } from "./economy.js";
@@ -181,6 +182,16 @@ describe("why a payout is less than the Standing pays against humans", () => {
 
   it("is nothing for a Player who Left, who earns nothing whatever the Game", () => {
     expect(payoutReason(finished(4, { left: true, againstHumans: false }), economy)).toBeNull();
+  });
+});
+
+describe("the Sign-up bonus", () => {
+  it("is the config's, for an Account that isn't claiming a Game", () => {
+    expect(signUpBonusFor(false, economy)).toEqual({ coins: 100, xp: 50 });
+  });
+
+  it("adds the claim's extra, in Coins and XP, for an Account created to claim the Game just finished", () => {
+    expect(signUpBonusFor(true, economy)).toEqual({ coins: 160, xp: 300 });
   });
 });
 

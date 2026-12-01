@@ -31,7 +31,9 @@ export interface HandshakeAuth {
    * True when the browser has just signed in to an Account it created to claim a Game, from the Result screen of a won
    * Game its Player didn't Leave, while it's still on that screen (see `GameSnapshot.claimable`). The server takes the
    * web app's word for it: an Account that Ludo is seeing for the first time, wherever it was created, gets the
-   * config's `claimExtra` with its Sign-up bonus, once. An Account Ludo has seen before claims nothing.
+   * config's `claimExtra` with its Sign-up bonus, once. An Account Ludo has seen before claims nothing. Ludo sees an
+   * Account on the first connection signed in to it, so the claim must come with that one: a tab that connects first
+   * without it, such as another tab of the game, gives the claim up.
    */
   claimGame?: boolean;
 }

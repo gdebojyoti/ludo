@@ -101,6 +101,15 @@ export const payoutReason = (player: PayoutFor, economy: EconomyConfig): PayoutR
   return null;
 };
 
+/**
+ * The Sign-up bonus an Account gets the first time Ludo sees it, with the claim's extra if it was created to claim the
+ * Game just finished (ADR-0012).
+ */
+export const signUpBonusFor = (claimGame: boolean, { signUpBonus, claimExtra }: EconomyConfig): Prize => {
+  if (!claimGame) return signUpBonus;
+  return { coins: signUpBonus.coins + claimExtra.coins, xp: signUpBonus.xp + claimExtra.xp };
+};
+
 /** An Account's Level, worked out from all the XP it has. */
 export interface LevelProgress {
   /** Its Level, from 1. */

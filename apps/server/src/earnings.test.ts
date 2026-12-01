@@ -131,6 +131,19 @@ const wonGameSentTo = async (tab: Connection): Promise<GameSnapshot> => {
   }
 };
 
+/** Every Game sent to the tab, read or not, in the order they arrived. */
+const gamesSentTo = (tab: Connection) => {
+  return tab.received().flatMap((json) => {
+    const [event, game] = JSON.parse(json) as [string, GameSnapshot];
+    return event === "game" ? [game] : [];
+  });
+};
+
+/** The Sign-up bonus, from the tests' economy, as the ledger records it, in the morning. */
+const signUpBonusOnly = {
+  coins: 100, xp: 10, source: "signUpBonus", gameId: null, againstHumans: null, at: morning,
+};
+
 /** Every state of the earnings in every Game sent to the tab, read or not, null for none. */
 const earningsStatesSentTo = (tab: Connection) => {
   return tab.received().flatMap((json) => {
@@ -227,7 +240,10 @@ describe("a won Game's claim", () => {
 
     await guest.leaveGame();
 
-    expect(await wonGameSentTo(host)).toMatchObject({ claimable: true, payout: { coins: 0, xp: 0, reason: "endedEarly" } });
+    expect(await wonGameSentTo(host)).toMatchObject({
+      claimable: true,
+      payout: { coins: 0, xp: 0, reason: "endedEarly" },
+    });
   });
 
   it("isn't offered to a Guest who Left it, who has nothing to claim", async () => {
@@ -238,9 +254,8 @@ describe("a won Game's claim", () => {
     expect((await wonGameSentTo(host)).claimable).toBe(false);
     // Leaving, they're told they have no active Game, and never sent the won one.
     await guest.ping();
-    const sentToGuest = guest.received().map((json) => JSON.parse(json) as [string, GameSnapshot?]);
-    expect(sentToGuest.at(-1)).toEqual(["noActiveGame"]);
-    expect(sentToGuest.some(([, game]) => game?.claimable || game?.state === "won")).toBe(false);
+    expect(guest.received().at(-1)).toEqual(JSON.stringify(["noActiveGame"]));
+    expect(gamesSentTo(guest).some((game) => game.claimable || game.state === "won")).toBe(false);
   });
 
   it("isn't offered before the Game is won", async () => {
@@ -248,10 +263,9 @@ describe("a won Game's claim", () => {
 
     for (const tab of tabs) {
       await tab.ping();
-      const games = tab.received().map((json) => JSON.parse(json) as [string, GameSnapshot])
-        .filter(([event]) => event === "game");
-      expect(games.map(([, game]) => [game.state, game.claimable])).toContainEqual(["playing", false]);
-      expect(games.every(([, game]) => game.claimable === false)).toBe(true);
+      const games = gamesSentTo(tab);
+      expect(games.map((game) => [game.state, game.claimable])).toContainEqual(["playing", false]);
+      expect(games.every((game) => game.claimable === false)).toBe(true);
     }
   });
 });
@@ -289,7 +303,7 @@ describe("the ledger", () => {
 
     const [result] = await server.gameResults();
     expect(await server.ledger(luna.accountId)).toEqual([
-      { coins: 100, xp: 10, source: "signUpBonus", gameId: null, againstHumans: null, at: morning },
+      signUpBonusOnly,
       { coins: 20, xp: 100, source: "game", gameId: result?.gameId, againstHumans: true, at: morning },
     ]);
   });
@@ -304,9 +318,7 @@ describe("the Sign-up bonus", () => {
     otherBrowser.signIn({ accountId: luna.accountId, name: "Luna Lovegood" });
     await server.playerWithNoGame(otherBrowser);
 
-    expect(await server.ledger(luna.accountId)).toEqual([
-      { coins: 100, xp: 10, source: "signUpBonus", gameId: null, againstHumans: null, at: morning },
-    ]);
+    expect(await server.ledger(luna.accountId)).toEqual([signUpBonusOnly]);
   });
 
   it("is outside the Coin cap", async () => {
@@ -368,9 +380,7 @@ describe("a claim, by a Guest creating an Account on a won Game's Result screen"
 
     await neville.connect({ claimGame: false });
 
-    expect(await server.ledger(accountId)).toEqual([
-      { coins: 100, xp: 10, source: "signUpBonus", gameId: null, againstHumans: null, at: morning },
-    ]);
+    expect(await server.ledger(accountId)).toEqual([signUpBonusOnly]);
   });
 
   it("is only made by `claimGame` set to true", async () => {
@@ -390,9 +400,7 @@ describe("a claim, by a Guest creating an Account on a won Game's Result screen"
     await tab.nextAccount();
 
     expect(await tab.nextBalance()).toEqual({ coins: 100, xp: 10 });
-    expect(await server.ledger(accountId)).toEqual([
-      { coins: 100, xp: 10, source: "signUpBonus", gameId: null, againstHumans: null, at: morning },
-    ]);
+    expect(await server.ledger(accountId)).toEqual([signUpBonusOnly]);
   });
 
   it("is outside the Coin cap", async () => {
