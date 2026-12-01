@@ -3,6 +3,22 @@ import { claimingAddress } from "./claim";
 // Where `accounts` is, which signs Players in, with Google, to every TableHop game (ADR-0014).
 const accountsUrl = process.env.ACCOUNTS_URL ?? "http://localhost:8080";
 
+// Whether this page has asked `accounts` for the Session yet.
+let askedForSession = false;
+
+/**
+ * Asks `accounts` for the Session, with the browser's cookies, once while the page is open, however often it's called.
+ * That keeps it going: `accounts` pushes a Session more than a day old out to 7 days from then (docs/contract.md in
+ * thg.accounts), so a Player who only plays Ludo isn't signed out after a week. Ludo's server reads the Account from
+ * the cookie itself, so nothing waits for the answer, and if `accounts` is down, play goes on and the next load tries
+ * again.
+ */
+export const keepSessionAlive = () => {
+  if (askedForSession) return;
+  askedForSession = true;
+  fetch(`${accountsUrl}/api/auth/get-session`, { credentials: "include" }).catch(() => {});
+};
+
 /**
  * Hands the Player over to `accounts`, which sends them to Google and then back to this page, signed in, or not if
  * they cancelled. A sign-in that `claimGame`s, from the Result screen's offer, comes back to an address that says so,
