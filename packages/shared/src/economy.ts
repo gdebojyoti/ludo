@@ -26,6 +26,13 @@ export interface EconomyConfig {
   dailyCoinCap: number;
   /** When each day the Coin cap counts starts: 00:00 at this many minutes ahead of UTC. */
   dailyReset: { utcOffsetMinutes: number };
+  /**
+   * When each week the Leaderboard counts starts: 00:00 on this day of the week, 0 for Sunday to 6 for Saturday, at this
+   * many minutes ahead of UTC.
+   */
+  weeklyReset: { weekday: number; utcOffsetMinutes: number };
+  /** The most Accounts the Leaderboard lists, besides the viewer's own place. */
+  leaderboardSize: number;
   /** What an Account gets, once, the first time Ludo sees it. Its Coins are outside the Coin cap. */
   signUpBonus: Prize;
   /**
@@ -137,10 +144,12 @@ const prizeFor = ({ mode, players, standing, captures, tokensHome }: PayoutFor, 
   };
 };
 
+const dayLength = 24 * 60 * 60_000;
+const weekLength = 7 * dayLength;
+
 /** When the day the Coin cap counts started, as of `now`: the latest reset at or before it. */
 export const dayStartedAt = (now: Date, { utcOffsetMinutes }: EconomyConfig["dailyReset"]): Date => {
   const offset = utcOffsetMinutes * 60_000;
-  const dayLength = 24 * 60 * 60_000;
   // Shifted to the reset's own time, a day starts at a whole number of days since 1970.
   const local = now.getTime() + offset;
   return new Date(local - (((local % dayLength) + dayLength) % dayLength) - offset);
@@ -148,5 +157,20 @@ export const dayStartedAt = (now: Date, { utcOffsetMinutes }: EconomyConfig["dai
 
 /** When the day the Coin cap counts, as of `now`, ends, and the cap resets: the next reset after it. */
 export const dayEndsAt = (now: Date, dailyReset: EconomyConfig["dailyReset"]): Date => {
-  return new Date(dayStartedAt(now, dailyReset).getTime() + 24 * 60 * 60_000);
+  return new Date(dayStartedAt(now, dailyReset).getTime() + dayLength);
+};
+
+/** When the week the Leaderboard counts started, as of `now`: the latest reset at or before it. */
+export const weekStartedAt = (now: Date, { weekday, utcOffsetMinutes }: EconomyConfig["weeklyReset"]): Date => {
+  const offset = utcOffsetMinutes * 60_000;
+  // Shifted to the reset's own time, 1 January 1970 was a Thursday, day 4, so a week starts on its weekday that many
+  // days, and a whole number of weeks, since then.
+  const local = now.getTime() + offset;
+  const sinceStart = local - (weekday - 4) * dayLength;
+  return new Date(local - (((sinceStart % weekLength) + weekLength) % weekLength) - offset);
+};
+
+/** When the week the Leaderboard counts, as of `now`, ends, and the Leaderboard resets: the next reset after it. */
+export const weekEndsAt = (now: Date, weeklyReset: EconomyConfig["weeklyReset"]): Date => {
+  return new Date(weekStartedAt(now, weeklyReset).getTime() + weekLength);
 };

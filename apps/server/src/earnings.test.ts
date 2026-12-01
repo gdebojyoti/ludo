@@ -32,6 +32,8 @@ const economy: EconomyConfig = {
   minTurnsBeforeForfeitPays: 2,
   dailyCoinCap: 50,
   dailyReset: { utcOffsetMinutes: 330 },
+  weeklyReset: { weekday: 3, utcOffsetMinutes: 330 },
+  leaderboardSize: 50,
   signUpBonus: { coins: 100, xp: 10 },
   claimExtra: { coins: 40, xp: 500 },
   xpPerLevel: 200,

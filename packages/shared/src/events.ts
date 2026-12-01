@@ -220,6 +220,9 @@ export interface SnapshotSeat {
  */
 export type PlayerInGame = { seat: Seat } | { player: number };
 
+/** Whose Profile to open: a Player in the viewer's newest Game, or the Account with a Profile ref from the Leaderboard. */
+export type ProfileOf = PlayerInGame | { profileRef: string };
+
 /** An Account's stats in one Game mode, from the results of the Games it finished in it, those it Left included. */
 export interface ModeStats {
   played: number;
@@ -262,6 +265,31 @@ export interface OwnProfileSnapshot {
    * most recently. AI Players and Guests are never Rivals.
    */
   rivals: RivalSnapshot[];
+}
+
+/** An Account on the Leaderboard, as any Player sees it, never with its Account ID. */
+export interface LeaderboardEntry {
+  /** Counting from 1: Accounts on the same XP share one, and the next is placed after all of them, as Standings are. */
+  place: number;
+  /** Its Player name, its Google name; null if that has nothing in it to show. */
+  playerName: string | null;
+  /** Its Level, from all the XP it has. */
+  level: number;
+  /** The XP it has earned this week, in Games with at least one other human Player. */
+  xp: number;
+  /** What its Profile is opened by, with `playerProfile`. */
+  profileRef: string;
+}
+
+/**
+ * This week's Leaderboard, from Wednesday 00:00 IST (see `weekStartedAt`): the Accounts that have earned XP in Games with
+ * at least one other human Player, the most first, those on the same XP listed by who reached it first.
+ */
+export interface LeaderboardSnapshot {
+  /** The top Accounts, at most the economy config's `leaderboardSize`. */
+  top: LeaderboardEntry[];
+  /** The viewer's own place, in the top or below it. Null for a Guest, or an Account with no XP on it this week. */
+  own: LeaderboardEntry | null;
 }
 
 /** The most Rivals an Account's own Profile lists. */
@@ -358,13 +386,19 @@ export interface ClientToServerEvents {
    */
   changeSettings: (changed: Partial<Settings>, ack: (reply: Acknowledgement) => void) => void;
   /**
-   * The Profile of a Player in the viewer's newest Game, the one the tab shows, even if it has ended, with the viewer's
-   * record against them. A Player who Left during play is still found by their Seat. Refused with `noProfile` if the
-   * Game has no such Player, or they're a Guest or an AI Player.
+   * The Profile of a Player in the viewer's newest Game, the one the tab shows, even if it has ended, or of the Account
+   * with a Profile ref from the Leaderboard, with the viewer's record against them. A Player who Left during play is
+   * still found by their Seat. Refused with `noProfile` if the Game has no such Player, or they're a Guest or an AI
+   * Player, or no Account has the Profile ref.
    */
-  playerProfile: (player: PlayerInGame, ack: (reply: Acknowledgement<{ profile: ProfileSnapshot }>) => void) => void;
+  playerProfile: (
+    player: ProfileOf,
+    ack: (reply: Acknowledgement<{ profile: ProfileSnapshot }>) => void,
+  ) => void;
   /** The viewer's own Profile, with their Rivals. Refused if the browser isn't signed in. */
   ownProfile: (ack: (reply: Acknowledgement<{ profile: OwnProfileSnapshot }>) => void) => void;
+  /** This week's Leaderboard, with the viewer's own place, which any Player can see, a Guest too. */
+  leaderboard: (ack: (reply: Acknowledgement<{ leaderboard: LeaderboardSnapshot }>) => void) => void;
 }
 
 /** Events the server sends to the web app. */

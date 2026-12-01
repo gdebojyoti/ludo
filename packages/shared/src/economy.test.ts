@@ -7,6 +7,8 @@ import {
   payout,
   payoutReason,
   signUpBonusFor,
+  weekEndsAt,
+  weekStartedAt,
   type EconomyConfig,
   type PayoutFor,
 } from "./economy.js";
@@ -39,6 +41,8 @@ const economy: EconomyConfig = {
   minTurnsBeforeForfeitPays: 10,
   dailyCoinCap: 200,
   dailyReset: { utcOffsetMinutes: 330 },
+  weeklyReset: { weekday: 3, utcOffsetMinutes: 330 },
+  leaderboardSize: 50,
   signUpBonus: { coins: 100, xp: 50 },
   claimExtra: { coins: 60, xp: 250 },
   xpPerLevel: 200,
@@ -224,5 +228,25 @@ describe("the end of the day the Coin cap counts", () => {
     ["just before the next 00:00 IST", "2026-11-30T18:29:59.999Z", "2026-11-30T18:30:00.000Z"],
   ])("is the next 00:00 IST, when the cap resets: %s", (_, now, end) => {
     expect(dayEndsAt(new Date(now), economy.dailyReset).toISOString()).toBe(end);
+  });
+});
+
+describe("the start of the week the Leaderboard counts", () => {
+  it.each([
+    ["at Wednesday 00:00 IST, the reset itself", "2026-12-01T18:30:00.000Z", "2026-12-01T18:30:00.000Z"],
+    ["just before the reset, still the week before", "2026-12-01T18:29:59.000Z", "2026-11-24T18:30:00.000Z"],
+    ["on Wednesday in IST but Tuesday in UTC", "2026-12-01T20:00:00.000Z", "2026-12-01T18:30:00.000Z"],
+    ["late on Tuesday in IST, the week's last day", "2026-12-08T18:00:00.000Z", "2026-12-01T18:30:00.000Z"],
+  ])("%s", (_, now, start) => {
+    expect(weekStartedAt(new Date(now), economy.weeklyReset).toISOString()).toBe(start);
+  });
+});
+
+describe("the end of the week the Leaderboard counts", () => {
+  it.each([
+    ["at Wednesday 00:00 IST, the reset itself", "2026-12-01T18:30:00.000Z", "2026-12-08T18:30:00.000Z"],
+    ["on Sunday", "2026-12-06T06:30:00.000Z", "2026-12-08T18:30:00.000Z"],
+  ])("%s", (_, now, end) => {
+    expect(weekEndsAt(new Date(now), economy.weeklyReset).toISOString()).toBe(end);
   });
 });

@@ -64,6 +64,10 @@ _Avoid_: rank, tier
 The **Accounts** ranked by the **XP** they've earned this week in **Games** with at least one other human **Player**.
 _Avoid_: ranking, high scores
 
+**Profile ref**:
+What a **Profile** is opened by from the **Leaderboard**: random, one for each **Account**, and never its Account ID.
+_Avoid_: profile ID, user ID
+
 **Rival**:
 Another **Account** that an **Account** has finished a **Game** with, whose record against it they can both see: a win for each of those **Games** the **Account** won, and a loss for each the Rival won. A **Game** a third **Player** won is neither. **AI Players** and **Guests** are never Rivals.
 _Avoid_: friend (until there are friends), opponent

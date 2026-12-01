@@ -1,7 +1,11 @@
 // What Ludo keeps of each Account it has seen: that it has seen it, its settings, and its ledger of Coins and XP. The
 // Account itself belongs to `accounts` (ADR-0014), and Ludo knows it by its ID. Like the result store, it's an interface,
 // with an in-memory version for the server tests, so they don't need a database.
+import { randomUUID } from "node:crypto";
+
 import type { Earnings, Prize, Settings } from "@ludo/shared";
+
+import { compare } from "./game-results.js";
 
 /**
  * One change to an Account's Coins or XP, never edited once it's recorded, saying where it came from (ADR-0012). The
@@ -37,6 +41,25 @@ export interface CoinCap {
   since: Date;
 }
 
+/** An Account's place on the Leaderboard. */
+export interface LeaderboardPlace {
+  accountId: string;
+  /** What other Players open its Profile by, never its ID. */
+  profileRef: string;
+  /** Counting from 1: Accounts on the same XP share one. */
+  place: number;
+  /** The XP it has earned from Games against humans since the week started. */
+  weekXp: number;
+  /** All the XP it has, for its Level. */
+  xp: number;
+}
+
+/** The Leaderboard's top Accounts, and the viewer's own place on it, if they have one. */
+export interface Leaderboard {
+  top: LeaderboardPlace[];
+  own: LeaderboardPlace | null;
+}
+
 export interface AccountStore {
   /**
    * Records that Ludo has seen the Account, and says whether this is the first time, wherever the Account was created.
@@ -59,6 +82,14 @@ export interface AccountStore {
   findLedger: (accountId: string) => Promise<LedgerEntry[]>;
   /** The Account's Coin balance and all the XP it has. */
   findBalance: (accountId: string) => Promise<Prize>;
+  /**
+   * The Leaderboard of the week that started at `since`: the Accounts that have earned XP from Games against humans
+   * since then, the most first, with those on the same XP sharing a place, the first to reach it listed first. It has at
+   * most `size` of them, and the place of the viewer's Account, if they're signed in and it's on it, even below them.
+   */
+  findLeaderboard: (since: Date, size: number, viewerAccountId: string | null) => Promise<Leaderboard>;
+  /** The ID of the Account with this Profile ref, or null if no Account has it. */
+  findAccountByProfileRef: (profileRef: string) => Promise<string | null>;
 }
 
 /** The in-memory store, which also lists the Accounts it has seen, so a test can check what was kept. */
@@ -68,7 +99,8 @@ export interface MemoryAccountStore extends AccountStore {
 }
 
 export const createMemoryAccountStore = (): MemoryAccountStore => {
-  const seen = new Set<string>();
+  // Each Account seen, and its Profile ref.
+  const seen = new Map<string, string>();
   const settings = new Map<string, Partial<Settings>>();
   const ledger: Array<LedgerEntry & { accountId: string }> = [];
 
@@ -77,7 +109,7 @@ export const createMemoryAccountStore = (): MemoryAccountStore => {
   return {
     markSeen: async (accountId, signUpBonus, at) => {
       if (seen.has(accountId)) return false;
-      seen.add(accountId);
+      seen.set(accountId, randomUUID());
       const { coins, xp } = signUpBonus;
       const bonus = { coins, xp, gameId: null, againstHumans: null, at: at.toISOString() };
       ledger.push({ accountId, source: "signUpBonus", ...bonus });
@@ -103,7 +135,38 @@ export const createMemoryAccountStore = (): MemoryAccountStore => {
     },
     findLedger: async (accountId) => entriesOf(accountId).map(({ accountId: _, ...entry }) => entry),
     findBalance: async (accountId) => balanceOf(entriesOf(accountId)),
-    seenAccounts: () => [...seen],
+    findLeaderboard: async (since, size, viewerAccountId) => {
+      // Only rows with XP, so a Game that paid only Coins doesn't make an Account look like it reached its XP later.
+      const counted = ledger.filter(({ source, againstHumans, xp, at }) => {
+        return source === "game" && againstHumans && xp > 0 && new Date(at) >= since;
+      });
+      const weeks = new Map<string, { weekXp: number; reachedAt: string }>();
+      for (const { accountId, xp, at } of counted) {
+        const week = weeks.get(accountId) ?? { weekXp: 0, reachedAt: at };
+        weeks.set(accountId, { weekXp: week.weekXp + xp, reachedAt: at > week.reachedAt ? at : week.reachedAt });
+      }
+      // As Postgres orders them, then by Account ID, as Postgres does too, so a tie always comes out in one order.
+      const listed = [...weeks]
+        .flatMap(([accountId, week]) => {
+          const profileRef = seen.get(accountId);
+          return week.weekXp > 0 && profileRef !== undefined ? [{ accountId, profileRef, ...week }] : [];
+        })
+        .sort((one, other) => other.weekXp - one.weekXp ||
+          compare(one.reachedAt, other.reachedAt) ||
+          compare(one.accountId, other.accountId))
+        .map(({ accountId, profileRef, weekXp }, index, all): LeaderboardPlace => {
+          const place = all.findIndex((other) => other.weekXp === weekXp) + 1;
+          return { accountId, profileRef, place, weekXp, xp: balanceOf(entriesOf(accountId)).xp };
+        });
+      return {
+        top: listed.slice(0, size),
+        own: listed.find(({ accountId }) => accountId === viewerAccountId) ?? null,
+      };
+    },
+    findAccountByProfileRef: async (profileRef) => {
+      return [...seen].find(([, ref]) => ref === profileRef)?.[0] ?? null;
+    },
+    seenAccounts: () => [...seen.keys()],
   };
 };
 

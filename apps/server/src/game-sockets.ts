@@ -162,8 +162,7 @@ export const handleGameSockets = (
     });
 
     onCommand("playerProfile", async ([player], reply) => {
-      const game = await gameService.findLastGame(playerId);
-      const profileId = game && accountIdOf(game, player);
+      const profileId = await profileIdOf(player);
       if (!profileId) return reply({ ok: false, reason: "noProfile" });
       reply({ ok: true, profile: await profiles.profileOf(profileId, accountId) });
     });
@@ -172,6 +171,20 @@ export const handleGameSockets = (
       if (!account) return reply({ ok: false, reason: "notSignedIn" });
       reply({ ok: true, profile: await profiles.ownProfile(account.accountId) });
     });
+
+    onCommand("leaderboard", async (_args, reply) => {
+      reply({ ok: true, leaderboard: await profiles.leaderboard(accountId) });
+    });
+
+    /** The ID of the Account whose Profile `player` asks for, by its Profile ref, or as a Player in their newest Game. */
+    const profileIdOf = async (player: unknown) => {
+      if (typeof player === "object" && player !== null && "profileRef" in player) {
+        const { profileRef } = player;
+        return typeof profileRef === "string" ? accounts.findAccountByProfileRef(profileRef) : null;
+      }
+      const game = await gameService.findLastGame(playerId);
+      return game && accountIdOf(game, player);
+    };
 
     // Closing the Player's last tab makes them Away, which everyone in their Game is shown. The Game waits for them.
     socket.on("disconnect", async () => {
