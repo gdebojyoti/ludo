@@ -500,6 +500,8 @@ const explanations: Record<RejectionReason, string> = {
   // An AI Player has no Account, and no tool changes settings, so no tool is refused this way.
   invalidSettings: "Settings belong to the web app. No tool changes them.",
   noActiveGame: "You're not in a Game. Call create_game to host one, or join_game with a Host's Game code.",
+  // Profiles belong to the web app. No tool opens one, so no tool is refused this way.
+  noProfile: "Profiles belong to the web app. No tool opens one.",
   notEnoughPlayers: `Your Game needs at least ${classicRules.minPlayers} Players to start. Call wait_for_turn, ` +
     "which returns once someone joins.",
   notHost: "Only the Host can start the Game. Call wait_for_turn, which returns once they have and it's your Turn.",

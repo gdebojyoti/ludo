@@ -30,7 +30,7 @@ export const economyConfig: EconomyConfig = {
   },
   // Against AI Players only: this much of the XP, and no Coins.
   aiXpFraction: 0.5,
-  minTurnsBeforeForfeitPays: 10,
+  minTurnsBeforeForfeitPays: 3, // TODO: @gdebojyoti Change this back to 10 before sharing the game with others
   dailyCoinCap: 200,
   // 00:00 IST, India being 5 hours 30 minutes ahead of UTC all year.
   dailyReset: { utcOffsetMinutes: 330 },

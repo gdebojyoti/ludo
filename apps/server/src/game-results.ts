@@ -1,7 +1,15 @@
 // Where the result of each finished Game is kept, for Coins, XP, Profiles and the Leaderboard to be worked out from.
 // Live Games stay in memory (ADR-0004), but their results outlive the server, in Postgres. Like the Game store, it's an
 // interface, with an in-memory version for the server tests, so they don't need a database.
-import { tokensHome, type GameMode, type PayoutFor, type Seat } from "@ludo/shared";
+import {
+  gameModes,
+  tokensHome,
+  type GameMode,
+  type ModeStats,
+  type PayoutFor,
+  type RecordAgainst,
+  type Seat,
+} from "@ludo/shared";
 
 import type { Game, JoinedVia } from "./game-store.js";
 import { standingsAt } from "./snapshot.js";
@@ -43,7 +51,27 @@ export interface GameResultStore {
   save: (result: GameResult) => Promise<void>;
   /** The result kept for the Game with this ID, if there is one. */
   findResult: (gameId: string) => Promise<GameResult | undefined>;
+  /** The Account's stats in each Game mode, from every result it's on, with none in a Game mode it hasn't played. */
+  findStats: (accountId: string) => Promise<Record<GameMode, ModeStats>>;
+  /**
+   * Up to `limit` of the Account's Rivals: the other Accounts on results it's on, with its record against each. Those
+   * it's on the most results with come first, then those it's on the latest result with.
+   */
+  findRivals: (accountId: string, limit: number) => Promise<Rival[]>;
+  /** The Account's record against the other Account, from the results they're both on. */
+  findRecord: (accountId: string, otherAccountId: string) => Promise<RecordAgainst>;
 }
+
+/** Another Account on results an Account is on, and the Account's record against it. */
+export interface Rival extends RecordAgainst {
+  accountId: string;
+}
+
+/** Stats for each Game mode, all none. */
+export const noStats = (): Record<GameMode, ModeStats> => {
+  const none = (): ModeStats => ({ played: 0, won: 0, captures: 0, tokensHome: 0 });
+  return Object.fromEntries(gameModes.map((mode) => [mode, none()])) as Record<GameMode, ModeStats>;
+};
 
 /** The in-memory store, which also lists every result it holds, so a test can check what was kept. */
 export interface MemoryGameResultStore extends GameResultStore {
@@ -63,9 +91,64 @@ export const createMemoryGameResultStore = (): MemoryGameResultStore => {
       const result = results.get(gameId);
       return result && structuredClone(result);
     },
+    findStats: async (accountId) => {
+      const stats = noStats();
+      for (const result of results.values()) {
+        const player = result.players.find((other) => other.accountId === accountId);
+        if (!player) continue;
+        const modeStats = stats[result.mode];
+        modeStats.played++;
+        if (player.standing === 1) modeStats.won++;
+        modeStats.captures += player.captures;
+        modeStats.tokensHome += player.tokensHome;
+      }
+      return stats;
+    },
+    findRivals: async (accountId, limit) => {
+      const rivals = new Map<string, Rival & { together: number; lastEndedAt: string }>();
+      for (const result of results.values()) {
+        const player = result.players.find((other) => other.accountId === accountId);
+        if (!player) continue;
+        for (const other of result.players) {
+          if (other.accountId === null || other.accountId === accountId) continue;
+          const rival = rivals.get(other.accountId) ??
+            { accountId: other.accountId, wins: 0, losses: 0, together: 0, lastEndedAt: result.endedAt };
+          rival.together++;
+          if (player.standing === 1) rival.wins++;
+          if (other.standing === 1) rival.losses++;
+          if (result.endedAt > rival.lastEndedAt) rival.lastEndedAt = result.endedAt;
+          rivals.set(other.accountId, rival);
+        }
+      }
+      // As Postgres orders them, then by Account ID, as Postgres does too, so a tie always comes out in one order.
+      return [...rivals.values()]
+        .sort((one, other) => other.together - one.together ||
+          compare(other.lastEndedAt, one.lastEndedAt) ||
+          compare(one.accountId, other.accountId))
+        .slice(0, limit)
+        .map(({ accountId: rivalId, wins, losses }) => ({ accountId: rivalId, wins, losses }));
+    },
+    findRecord: async (accountId, otherAccountId) => {
+      const record = { wins: 0, losses: 0 };
+      if (accountId === otherAccountId) return record;
+      for (const result of results.values()) {
+        const player = result.players.find((other) => other.accountId === accountId);
+        const other = result.players.find((another) => another.accountId === otherAccountId);
+        if (!player || !other) continue;
+        if (player.standing === 1) record.wins++;
+        if (other.standing === 1) record.losses++;
+      }
+      return record;
+    },
     results: () => [...results.values()].map((result) => structuredClone(result)),
   };
 };
+
+/**
+ * Orders two strings by their characters' codes, as Postgres orders UUIDs, and as ISO 8601 times in one format order
+ * by time. `localeCompare` would follow a language's rules instead.
+ */
+const compare = (one: string, other: string) => (one < other ? -1 : one > other ? 1 : 0);
 
 /**
  * What the Player's payout from the finished Game is worked out from (ADR-0012). They played against humans if at least

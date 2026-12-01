@@ -215,6 +215,59 @@ export interface SnapshotSeat {
 }
 
 /**
+ * A Player in the viewer's newest Game, the one it shows: by their Seat, once the Game has started, as the Board and
+ * the Result screen show them, or by their place in `GameSnapshot.players`, as the Lobby lists them.
+ */
+export type PlayerInGame = { seat: Seat } | { player: number };
+
+/** An Account's stats in one Game mode, from the results of the Games it finished in it, those it Left included. */
+export interface ModeStats {
+  played: number;
+  won: number;
+  /** The opponents' Tokens it Captured, in all of them. */
+  captures: number;
+  /** Its Tokens it brought Home, in all of them. */
+  tokensHome: number;
+}
+
+/**
+ * One Account's record against another, from the finished Games they both played, as Accounts: a win for each such
+ * Game the one won, and a loss for each the other won. A Game a third Player won counts as neither.
+ */
+export interface RecordAgainst {
+  wins: number;
+  losses: number;
+}
+
+/** What any Player can see of an Account: its Profile, as the sheet opened from its Player in a Game shows it. */
+export interface ProfileSnapshot {
+  /** Its Level, from all the XP it has. */
+  level: number;
+  stats: Record<GameMode, ModeStats>;
+  /** The viewer's record against it. Null on the viewer's own Profile, and for a viewer who is a Guest. */
+  record: RecordAgainst | null;
+}
+
+/** Another Account the viewer's Account has played a finished Game with, and the viewer's record against it. */
+export interface RivalSnapshot extends RecordAgainst {
+  /** Its Player name, its Google name; null if that has nothing in it to show. */
+  playerName: string | null;
+}
+
+/** What only the viewer sees of their own Account's Profile, beside its Coins and XP, which come with `balance`. */
+export interface OwnProfileSnapshot {
+  stats: Record<GameMode, ModeStats>;
+  /**
+   * Its Rivals, at most `maxRivals`: those it has played the most finished Games with first, then those it played
+   * most recently. AI Players and Guests are never Rivals.
+   */
+  rivals: RivalSnapshot[];
+}
+
+/** The most Rivals an Account's own Profile lists. */
+export const maxRivals = 10;
+
+/**
  * Why the server refused a command. Each reason is added with the first command that can give it, except
  * `serverError`, which any command but `ping` can give.
  */
@@ -230,6 +283,7 @@ export type RejectionReason =
   | "invalidPlayerName"
   | "invalidSettings"
   | "noActiveGame"
+  | "noProfile"
   | "notEnoughPlayers"
   | "notHost"
   | "notRolled"
@@ -303,6 +357,14 @@ export interface ClientToServerEvents {
    * in it is left out.
    */
   changeSettings: (changed: Partial<Settings>, ack: (reply: Acknowledgement) => void) => void;
+  /**
+   * The Profile of a Player in the viewer's newest Game, the one the tab shows, even if it has ended, with the viewer's
+   * record against them. A Player who Left during play is still found by their Seat. Refused with `noProfile` if the
+   * Game has no such Player, or they're a Guest or an AI Player.
+   */
+  playerProfile: (player: PlayerInGame, ack: (reply: Acknowledgement<{ profile: ProfileSnapshot }>) => void) => void;
+  /** The viewer's own Profile, with their Rivals. Refused if the browser isn't signed in. */
+  ownProfile: (ack: (reply: Acknowledgement<{ profile: OwnProfileSnapshot }>) => void) => void;
 }
 
 /** Events the server sends to the web app. */

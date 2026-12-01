@@ -116,6 +116,85 @@ describe.each([
     expect(await store().findResult(first.gameId)).toEqual(first);
   });
 
+  describe("worked out for an Account", () => {
+    /**
+     * A result ending at this time, in this Game mode, with these Players, each an Account or a Guest (null), in Seats
+     * from 0, with these Standings, Captures and Tokens Home.
+     */
+    const resultOf = (
+      endedAt: string,
+      mode: GameResult["mode"],
+      players: Array<[accountId: string | null, standing: number, captures: number, tokensHome: number]>,
+    ): GameResult => ({
+      gameId: randomUUID(),
+      mode,
+      turnsPlayed: 40,
+      endedAt,
+      players: players.map(([accountId, standing, captures, tokensHome], seat) => ({
+        seat,
+        joinedVia: "webApp",
+        accountId,
+        standing,
+        captures,
+        tokensHome,
+        left: false,
+      })),
+    });
+
+    it("adds up its stats in each Game mode, with none in one it hasn't played", async () => {
+      const [luna, ginny] = [randomUUID(), randomUUID()];
+      await store().save(resultOf("2026-12-01T10:00:00.000Z", "classic", [[luna, 1, 3, 4], [ginny, 2, 1, 2]]));
+      await store().save(resultOf("2026-12-01T11:00:00.000Z", "classic", [[ginny, 1, 2, 4], [luna, 2, 5, 3]]));
+      await store().save(resultOf("2026-12-01T12:00:00.000Z", "oneKillWin", [[ginny, 1, 1, 0], [null, 2, 0, 0]]));
+
+      expect(await store().findStats(luna)).toEqual({
+        classic: { played: 2, won: 1, captures: 8, tokensHome: 7 },
+        oneKillWin: { played: 0, won: 0, captures: 0, tokensHome: 0 },
+      });
+    });
+
+    it("finds its Rivals, the most results together first, then the latest, with its record against each", async () => {
+      const [luna, ginny, cho, hermione, neville] = [randomUUID(), randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+      await store().save(resultOf("2026-12-01T10:00:00.000Z", "classic", [[luna, 1, 0, 4], [hermione, 2, 0, 0]]));
+      // Neville wins, which counts as neither a win nor a loss for Luna against Ginny.
+      await store().save(resultOf("2026-12-01T11:00:00.000Z", "classic", [
+        [luna, 2, 0, 1],
+        [ginny, 3, 0, 0],
+        [neville, 1, 0, 4],
+      ]));
+      await store().save(resultOf("2026-12-01T12:00:00.000Z", "oneKillWin", [[ginny, 1, 1, 0], [luna, 2, 0, 0]]));
+      // A Guest is never a Rival.
+      await store().save(resultOf("2026-12-01T13:00:00.000Z", "classic", [
+        [cho, 1, 0, 4],
+        [luna, 2, 0, 0],
+        [null, 3, 0, 0],
+      ]));
+
+      expect(await store().findRivals(luna, 10)).toEqual([
+        { accountId: ginny, wins: 0, losses: 1 },
+        { accountId: cho, wins: 0, losses: 1 },
+        { accountId: neville, wins: 0, losses: 1 },
+        { accountId: hermione, wins: 1, losses: 0 },
+      ]);
+      expect(await store().findRivals(luna, 2)).toEqual([
+        { accountId: ginny, wins: 0, losses: 1 },
+        { accountId: cho, wins: 0, losses: 1 },
+      ]);
+    });
+
+    it("finds its record against another Account, and none against one it hasn't played or itself", async () => {
+      const [luna, ginny, cho] = [randomUUID(), randomUUID(), randomUUID()];
+      await store().save(resultOf("2026-12-01T10:00:00.000Z", "classic", [[luna, 1, 0, 4], [ginny, 2, 0, 0]]));
+      await store().save(resultOf("2026-12-01T11:00:00.000Z", "oneKillWin", [[luna, 1, 1, 0], [ginny, 2, 0, 0]]));
+      await store().save(resultOf("2026-12-01T12:00:00.000Z", "classic", [[ginny, 1, 0, 4], [luna, 2, 0, 0]]));
+
+      expect(await store().findRecord(luna, ginny)).toEqual({ wins: 2, losses: 1 });
+      expect(await store().findRecord(ginny, luna)).toEqual({ wins: 1, losses: 2 });
+      expect(await store().findRecord(luna, cho)).toEqual({ wins: 0, losses: 0 });
+      expect(await store().findRecord(luna, luna)).toEqual({ wins: 0, losses: 0 });
+    });
+  });
+
   it("keeps each Game's result apart from the others'", async () => {
     const one = aResult();
     const other = { ...aResult(), mode: "classic" as const };

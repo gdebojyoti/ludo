@@ -5,7 +5,7 @@ import { migrate } from "./migrate.js";
 import { createPostgresAccountStore } from "./postgres-account-store.js";
 import { createPostgresGameResultStore } from "./postgres-game-results.js";
 import { createGameServer, type GameServerOptions } from "./server.js";
-import { createPostgresSessionCheck } from "./sessions.js";
+import { createPostgresAccountNames, createPostgresSessionCheck } from "./sessions.js";
 
 const config = readConfig(process.env);
 const devSettingsOn = describeDevSettings(config.devSettings);
@@ -28,6 +28,7 @@ const openDatabase = async (databaseUrl: string | null): Promise<GameServerOptio
     gameResults: createPostgresGameResultStore(pool),
     accounts: createPostgresAccountStore(pool),
     checkSession: createPostgresSessionCheck(pool),
+    findAccountNames: createPostgresAccountNames(pool),
   };
 };
 

@@ -7,9 +7,15 @@ export type {
   GameSnapshot,
   GameState,
   HandshakeAuth,
+  ModeStats,
+  OwnProfileSnapshot,
   PayoutSnapshot,
+  PlayerInGame,
+  ProfileSnapshot,
   Move,
+  RecordAgainst,
   RejectionReason,
+  RivalSnapshot,
   Roll,
   SeatEarnings,
   ServerToClientEvents,
@@ -17,7 +23,7 @@ export type {
   SnapshotPlayer,
   SnapshotSeat,
 } from "./events.js";
-export { indexAfter } from "./events.js";
+export { indexAfter, maxRivals } from "./events.js";
 export type {
   EconomyConfig,
   GameModePayout,

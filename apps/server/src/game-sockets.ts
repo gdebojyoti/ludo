@@ -16,6 +16,7 @@ import type { GameNotifier } from "./game-notifier.js";
 import { createQueue, type CommandResult, type GameService } from "./game-service.js";
 import { isActive, type Game } from "./game-store.js";
 import type { PlayerAccount, PlayerData } from "./identity.js";
+import type { Profiles } from "./profiles.js";
 import { toSnapshot } from "./snapshot.js";
 
 export type GameIo = Server<ClientToServerEvents, ServerToClientEvents, object, PlayerData>;
@@ -23,7 +24,7 @@ export type GameIo = Server<ClientToServerEvents, ServerToClientEvents, object, 
 /**
  * Listens for Players' tabs, and returns whether a Player is Away. `isAiConnected` says whether an AI Player, which
  * has no tabs, is connected through MCP. `accounts` keeps the settings and ledgers of the Accounts browsers are signed in
- * to.
+ * to, and `profiles` works out what Players can see of them.
  */
 export const handleGameSockets = (
   io: GameIo,
@@ -31,6 +32,7 @@ export const handleGameSockets = (
   notifier: GameNotifier,
   isAiConnected: (playerId: string) => boolean,
   accounts: AccountStore,
+  profiles: Profiles,
 ) => {
   /**
    * Keeps a change to the Account's settings, and sends it to every tab signed in to it, on every browser. Changes are
@@ -159,6 +161,18 @@ export const handleGameSockets = (
       reply({ ok: true });
     });
 
+    onCommand("playerProfile", async ([player], reply) => {
+      const game = await gameService.findLastGame(playerId);
+      const profileId = game && accountIdOf(game, player);
+      if (!profileId) return reply({ ok: false, reason: "noProfile" });
+      reply({ ok: true, profile: await profiles.profileOf(profileId, accountId) });
+    });
+
+    onCommand("ownProfile", async (_args, reply) => {
+      if (!account) return reply({ ok: false, reason: "notSignedIn" });
+      reply({ ok: true, profile: await profiles.ownProfile(account.accountId) });
+    });
+
     // Closing the Player's last tab makes them Away, which everyone in their Game is shown. The Game waits for them.
     socket.on("disconnect", async () => {
       if (tabCount(playerId) > 0) return;
@@ -218,6 +232,20 @@ export const handleGameSockets = (
   };
 
   return { isAway };
+};
+
+/**
+ * The ID of the Account of the Player in the Game that `player` names, as a `PlayerInGame` does, or null if it names
+ * none, or a Guest or an AI Player. Anything else it is names none. A Seat keeps its Account when its Player Leaves.
+ */
+const accountIdOf = (game: Game, player: unknown): string | null => {
+  if (typeof player !== "object" || player === null) return null;
+  const at = (list: Array<{ accountId: string | null }> | undefined, index: unknown) => {
+    return Number.isInteger(index) ? list?.[index as number]?.accountId ?? null : null;
+  };
+  if ("seat" in player) return at(game.board?.seats, player.seat);
+  if ("player" in player) return at(game.players, player.player);
+  return null;
 };
 
 type Command = keyof ClientToServerEvents;

@@ -11,6 +11,7 @@ import { track } from "./analytics";
 import { closingPage, enteringGame, leavingGame, returnedToPage, sawGame } from "./gameAnalytics";
 import { gameCodeInAddress, isGameCode, removeJoinLinkFromAddress } from "./joinLink";
 import { rejectionMessages, startMessages } from "./messages";
+import type { ProfileRequests } from "./profiles";
 import { followAccount } from "./settings";
 import { connectToServer, type GameSocket } from "./socket";
 
@@ -19,6 +20,9 @@ export type ConnectionStatus = "connecting" | "connected" | "disconnected";
 /** Something that happened without the Player doing it, shown until they act again: they opened a Join link while
  * already in a Game. */
 export type Notice = "alreadyInGame";
+
+/** How long, in milliseconds, a request for a Profile waits for the server's answer. */
+const profileTimeout = 10_000;
 
 /** Whether a Game has ended, won or cancelled, so it's shown until the Player goes back to the start. */
 const isOver = (game: GameSnapshot) => game.state === "won" || game.state === "cancelled";
@@ -208,6 +212,20 @@ export const useGameServer = (playerName: string) => {
   // On success the server sends every Player the Game with the Move made and the Turn passed, or the Game won.
   const move = (token: number) => send((socket) => socket.emitWithAck("move", token));
 
+  // Made once, as they only read the socket when they're called, so what they're handed to doesn't redraw. Each gives up
+  // if no answer has come in time, such as while the server is away.
+  const [profileRequests] = useState((): ProfileRequests => ({
+    playerProfile: async (player) => {
+      const asking = socketRef.current?.timeout(profileTimeout).emitWithAck("playerProfile", player);
+      const reply = await asking?.catch(() => undefined);
+      return reply?.ok ? reply.profile : undefined;
+    },
+    ownProfile: async () => {
+      const reply = await socketRef.current?.timeout(profileTimeout).emitWithAck("ownProfile").catch(() => undefined);
+      return reply?.ok ? reply.profile : undefined;
+    },
+  }));
+
   // The server freed the Player when their Game ended, so going back to the start screen needs no command.
   const backToStart = () => {
     if (game) track("back_to_start", { from: game.state === "won" ? "result" : "cancelled" });
@@ -233,5 +251,6 @@ export const useGameServer = (playerName: string) => {
     roll,
     move,
     backToStart,
+    profileRequests,
   };
 };

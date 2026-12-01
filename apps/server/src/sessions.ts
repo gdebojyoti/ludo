@@ -45,6 +45,22 @@ export const sessionTokenIn = (cookieHeader: string | undefined, cookieName: str
   }
 };
 
+/** The Google names of the Accounts with these IDs, by Account ID. An Account that `accounts` doesn't have is left out. */
+export type FindAccountNames = (accountIds: string[]) => Promise<Map<string, string>>;
+
+/** Reads the names from `accounts`' contract columns, as the session check does. */
+export const createPostgresAccountNames = (pool: pg.Pool): FindAccountNames => {
+  return async (accountIds) => {
+    if (accountIds.length === 0) return new Map();
+    // `= ANY` matches any item of the array, as MySQL's IN does a list.
+    const { rows } = await pool.query<SessionRow>(
+      "SELECT id, name FROM accounts.\"user\" WHERE id = ANY($1::uuid[])",
+      [accountIds],
+    );
+    return new Map(rows.map(({ id, name }) => [id, name]));
+  };
+};
+
 interface SessionRow {
   id: string;
   name: string;

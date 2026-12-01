@@ -65,7 +65,7 @@ The **Accounts** ranked by the **XP** they've earned this week in **Games** with
 _Avoid_: ranking, high scores
 
 **Rival**:
-Another **Account** that an **Account** has played a **Game** with, whose record against it they can both see.
+Another **Account** that an **Account** has finished a **Game** with, whose record against it they can both see: a win for each of those **Games** the **Account** won, and a loss for each the Rival won. A **Game** a third **Player** won is neither. **AI Players** and **Guests** are never Rivals.
 _Avoid_: friend (until there are friends), opponent
 
 ### Store

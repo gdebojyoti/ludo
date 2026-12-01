@@ -1,22 +1,22 @@
 import { use, useId, type RefObject } from "react";
 import { Swords } from "lucide-react";
-import { economyConfig, levelOf } from "@ludo/shared";
+import { economyConfig, levelOf, type PlayerInGame } from "@ludo/shared";
 import Avatar from "./Avatar";
 import { BalanceContext } from "./balance";
 import { closeOnScrimTap } from "./dialog";
-import { playerSheetMessages, profileMessages, tabMessages } from "./messages";
-import {
-  placeholderOtherProfile,
-  placeholderProfile,
-  showPlaceholderProfile,
-  type PlayerProfile,
-} from "./profilePlaceholder";
+import { playerSheetMessages, profileMessages } from "./messages";
+import { placeholderOtherProfile, placeholderProfile, showPlaceholderProfile } from "./profilePlaceholder";
+import { usePlayerProfile } from "./profiles";
 import StatsByMode from "./StatsByMode";
 import SupporterBadge from "./SupporterBadge";
 
 interface Props {
   /** For the avatar that opens it to call showModal() on. */
   ref: RefObject<HTMLDialogElement | null>;
+  /** Which Player in the Game it is. */
+  player: PlayerInGame;
+  /** How many times it has been opened: each time, it asks the server for their Profile again. */
+  opened: number;
   playerName: string;
   signedIn: boolean;
   /** Whether it's the viewer's own, which has no record against themselves. */
@@ -25,23 +25,23 @@ interface Props {
 
 // The Player's Profile, as anyone in their Game sees it, in a sheet that slides up from the bottom of the screen over a
 // scrim, opened by tapping their avatar, on phones only. A tap on the scrim, above it, closes it, as does Escape. For a
-// Player signed in to an Account, their stats, Achievements and the viewer's record against them, from placeholder data
-// for now (profilePlaceholder.ts), or that they're coming soon; for a Guest, that they have none. The viewer's own Level
-// is real.
-export default function PlayerSheet({ ref, playerName, signedIn, isOwn }: Props) {
+// Player signed in to an Account, their Level, their stats and the viewer's record against them, from the server as it
+// opens, and the parts that don't exist yet, made up, if the placeholder is switched on (profilePlaceholder.ts); for a
+// Guest, that they have none. The viewer's own Level comes from their XP, as everywhere else.
+export default function PlayerSheet({ ref, player, opened, playerName, signedIn, isOwn }: Props) {
   const nameId = useId();
-  // Their Level, title and badge, and stats, which a Guest has none of.
-  const profile: PlayerProfile = isOwn ? placeholderProfile : placeholderOtherProfile;
-  const showProfile = signedIn && showPlaceholderProfile;
+  const fetched = usePlayerProfile(signedIn ? player : undefined, opened);
+  const profile = fetched.state === "loaded" ? fetched.profile : undefined;
+  const placeholder = isOwn ? placeholderProfile : placeholderOtherProfile;
+  const showPlaceholder = signedIn && showPlaceholderProfile;
   const balance = use(BalanceContext);
-  // The viewer's own Level comes from their XP, once it's known. Anyone else's is made up, until the server sends it.
-  const level = isOwn ? balance && levelOf(balance.xp, economyConfig).level : showProfile && profile.level;
+  const level = isOwn ? balance && levelOf(balance.xp, economyConfig).level : profile?.level;
 
   const about = () => {
     if (!signedIn) return <span className="text-[13px] text-ludo-ink-muted">{profileMessages.guest}</span>;
     return (
       <>
-        {showProfile && (
+        {showPlaceholder && (
           <span className="text-xs font-bold tracking-[0.12em] text-ludo-ink-muted uppercase">
             {profileMessages.placeholderTitle}
           </span>
@@ -77,27 +77,34 @@ export default function PlayerSheet({ ref, playerName, signedIn, isOwn }: Props)
             </div>
           );
     }
-    if (!showProfile) {
-      return <p className="m-0 py-6 text-center text-[15px] text-ludo-ink-muted">{tabMessages.comingSoon}</p>;
+    if (!profile) {
+      return (
+        <p className="m-0 py-6 text-center text-[15px] text-ludo-ink-muted" role="status">
+          {fetched.state === "failed" ? profileMessages.failed : profileMessages.loading}
+        </p>
+      );
     }
     const { record } = profile;
     return (
       <>
         <StatsByMode stats={profile.stats} onCard />
         {/* Their earned Achievements, small, and how many they have. */}
-        <div className="flex items-center gap-2.5">
-          {profile.achievements.map((achievement) => achievement.earned && (
-            <span
-              key={achievement.id}
-              className="flex size-7 flex-none items-center justify-center rounded-full bg-ludo-accent-light text-ludo-ink"
-            >
-              <achievement.icon size={16} aria-hidden />
+        {showPlaceholder && (
+          <div className="flex items-center gap-2.5">
+            {placeholder.achievements.map((achievement) => achievement.earned && (
+              <span
+                key={achievement.id}
+                className="flex size-7 flex-none items-center justify-center rounded-full bg-ludo-accent-light
+                  text-ludo-ink"
+              >
+                <achievement.icon size={16} aria-hidden />
+              </span>
+            ))}
+            <span className="text-sm text-ludo-ink-muted">
+              {playerSheetMessages.achievements(placeholder.achievementsEarned, placeholder.achievementsTotal)}
             </span>
-          ))}
-          <span className="text-sm text-ludo-ink-muted">
-            {playerSheetMessages.achievements(profile.achievementsEarned, profile.achievementsTotal)}
-          </span>
-        </div>
+          </div>
+        )}
         {record && (
           <div
             className="flex items-center justify-between gap-3 rounded-2xl border-[1.5px] border-ludo-notice-line
@@ -129,7 +136,7 @@ export default function PlayerSheet({ ref, playerName, signedIn, isOwn }: Props)
         <div className="flex items-center gap-3.5">
           {/* In ivory, as in the Lobby, not in a Seat's colour. Framed by a Cosmetic, here the placeholder's. */}
           <span className="relative flex size-20 flex-none items-center justify-center">
-            {showProfile && (
+            {showPlaceholder && (
               <svg className="absolute inset-0 size-full" viewBox="0 0 48 48" aria-hidden>
                 <circle
                   cx="24"
@@ -156,7 +163,7 @@ export default function PlayerSheet({ ref, playerName, signedIn, isOwn }: Props)
                 wrap-anywhere"
             >
               {playerName}
-              {showProfile && profile.supporter && <SupporterBadge small />}
+              {showPlaceholder && placeholder.supporter && <SupporterBadge small />}
             </h2>
             {about()}
           </div>

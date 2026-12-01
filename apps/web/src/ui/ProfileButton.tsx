@@ -1,4 +1,4 @@
-import { useId, useRef } from "react";
+import { useId, useRef, useState } from "react";
 import { User } from "lucide-react";
 import type { Prize } from "@ludo/shared";
 import AccountProfile from "./AccountProfile";
@@ -20,9 +20,12 @@ interface Props {
 export default function ProfileButton({ playerName, balance }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  // How many times the dialog has been opened, so it asks for the Profile again each time, and not before the first.
+  const [opened, setOpened] = useState(0);
 
   const open = () => {
     dialogRef.current?.showModal();
+    setOpened((times) => times + 1);
     track("profile_open");
   };
 
@@ -49,7 +52,7 @@ export default function ProfileButton({ playerName, balance }: Props) {
           <CoinBalance coins={balance?.coins} />
         </div>
         <div className="px-5 pt-3 pb-7">
-          <AccountProfile playerName={playerName} balance={balance} />
+          <AccountProfile playerName={playerName} balance={balance} opened={opened} />
         </div>
       </dialog>
     </>

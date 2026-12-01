@@ -5,7 +5,7 @@ import { randomUUID } from "node:crypto";
 import type pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { createPostgresSessionCheck, type CheckSession } from "./sessions.js";
+import { createPostgresAccountNames, createPostgresSessionCheck, type CheckSession } from "./sessions.js";
 import { createTestPool, endTestSession, startTestSession } from "./testing-database.js";
 
 let pool: pg.Pool;
@@ -54,5 +54,24 @@ describe("checking a Session in Postgres", () => {
 
     expect(await checkSession(ginnyToken)).toEqual({ accountId: ginny, name: "Ginny Weasley" });
     expect(await checkSession(lunaToken)).toEqual({ accountId: luna, name: "Luna Lovegood" });
+  });
+});
+
+describe("reading Accounts' names in Postgres", () => {
+  it("finds the Google name of each Account asked for, and leaves out one accounts doesn't have", async () => {
+    const [luna, ginny, unknown] = [randomUUID(), randomUUID(), randomUUID()];
+    await startTestSession({ accountId: luna, name: "Luna Lovegood", expiresAt: inAnHour() });
+    await startTestSession({ accountId: ginny, name: "Ginny Weasley", expiresAt: inAnHour() });
+    const findAccountNames = createPostgresAccountNames(pool);
+
+    expect(await findAccountNames([luna, unknown])).toEqual(new Map([[luna, "Luna Lovegood"]]));
+    expect(await findAccountNames([])).toEqual(new Map());
+  });
+
+  it("finds an Account's name after its Sessions have ended", async () => {
+    const luna = randomUUID();
+    await endTestSession(await startTestSession({ accountId: luna, name: "Luna Lovegood", expiresAt: inAnHour() }));
+
+    expect(await createPostgresAccountNames(pool)([luna])).toEqual(new Map([[luna, "Luna Lovegood"]]));
   });
 });
