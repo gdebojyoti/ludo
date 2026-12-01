@@ -224,6 +224,10 @@ export const useGameServer = (playerName: string) => {
       const reply = await socketRef.current?.timeout(profileTimeout).emitWithAck("ownProfile").catch(() => undefined);
       return reply?.ok ? reply.profile : undefined;
     },
+    leaderboard: async () => {
+      const reply = await socketRef.current?.timeout(profileTimeout).emitWithAck("leaderboard").catch(() => undefined);
+      return reply?.ok ? reply.leaderboard : undefined;
+    },
   }));
 
   // The server freed the Player when their Game ended, so going back to the start screen needs no command.

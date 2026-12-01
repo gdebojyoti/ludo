@@ -128,8 +128,8 @@ export const profileMessages = {
   loading: "Loading…",
   failed: "This profile can't be shown right now. Try again in a moment.",
   noRivals: "Finish a game with another signed-in player to see your record against them here.",
-  // A Rival whose name has nothing in it to show.
-  unnamedRival: "Unnamed player",
+  // An Account, such as a Rival, whose name has nothing in it to show.
+  unnamedPlayer: "Unnamed player",
   played: "Games played",
   won: "Games won",
   captures: "Captures",
@@ -163,6 +163,26 @@ export const playerSheetMessages = {
   ownGuestSignIn: "Sign in from the start screen to get one.",
   achievements: (earned: number, total: number) => `${earned} of ${total} achievements`,
   recordHeading: "Your record against them",
+};
+
+export const leaderboardMessages = {
+  // How long until the weekly reset: "Resets in 3d 4h", "Resets in 4h 12m" or "Resets in 12m".
+  resetsIn: (untilReset: number) => {
+    const minutes = Math.max(1, Math.ceil(untilReset / 60_000));
+    const days = Math.floor(minutes / (24 * 60));
+    const hours = Math.floor(minutes / 60) % 24;
+    if (days > 0) return `Resets in ${days}d ${hours}h`;
+    return `Resets in ${hours > 0 ? `${hours}h ${minutes % 60}m` : `${minutes}m`}`;
+  },
+  thisWeek: "This week",
+  xp: (xp: number) => `${xp.toLocaleString("en")} XP`,
+  ownLevel: (level: number) => `You · Lv ${level}`,
+  guestTitle: "Get on the leaderboard",
+  guestPitch: "Sign in to earn XP from your games and climb this week's leaderboard.",
+  notOnIt: "You're not on it yet this week. Earn XP in a game with another person to get on it.",
+  empty: "No one's on it yet this week. Play a game with friends to be the first.",
+  failed: "The leaderboard can't be shown right now. Try again in a moment.",
+  note: "Leaderboard XP counts only games with at least one other human player.",
 };
 
 export const startMessages = {

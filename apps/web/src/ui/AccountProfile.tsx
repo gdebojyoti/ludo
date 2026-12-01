@@ -79,7 +79,7 @@ export default function AccountProfile({ playerName, balance, opened }: Props) {
       </section>
 
       {fetched.state === "loaded"
-        ? sections(fetched.profile)
+        ? sections(fetched.value)
         : (
             <p className="m-auto py-10 text-center text-[15px] text-ludo-on-page-muted" role="status">
               {fetched.state === "failed" ? profileMessages.failed : profileMessages.loading}
@@ -155,7 +155,7 @@ const sections = ({ stats, rivals }: OwnProfileSnapshot) => {
               <ul className="m-0 list-none rounded-[18px] border border-ludo-row-line bg-ludo-row px-4 py-1">
                 {/* Two Rivals can share a Player name, so they're told apart by their place. */}
                 {rivals.map(({ playerName: rivalName, wins, losses }, index) => {
-                  const shownName = rivalName ?? profileMessages.unnamedRival;
+                  const shownName = rivalName ?? profileMessages.unnamedPlayer;
                   return (
                     <li key={index} className="flex items-center gap-3 border-ludo-on-page/12 py-2.5 not-first:border-t">
                       {/* In ivory, as in the Lobby, as a Rival has no Seat of their own here. */}

@@ -48,6 +48,9 @@
   --color-ludo-accent-light: #f3cf7e;
   --color-ludo-accent-shade: #c9952e;
   --color-ludo-accent-edge: #b8892b;
+  /* The Leaderboard's 2nd and 3rd places, beside the accent's gold for the 1st, in every theme. */
+  --color-ludo-silver: #c9ccd1;
+  --color-ludo-bronze: #c98a55;
   --color-ludo-danger-line: #b23a2a;
   --color-ludo-danger: #a3301f;
   --color-ludo-notice: #efe3c8;

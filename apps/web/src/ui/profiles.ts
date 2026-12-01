@@ -1,50 +1,58 @@
 import { createContext, use, useEffect, useState } from "react";
-import type { OwnProfileSnapshot, PlayerInGame, ProfileSnapshot } from "@ludo/shared";
+import type { LeaderboardSnapshot, OwnProfileSnapshot, ProfileOf, ProfileSnapshot } from "@ludo/shared";
 
-/** How the web app asks the server for Profiles: each resolves to undefined if the server refused, or didn't answer. */
+/**
+ * How the web app asks the server for Profiles and the Leaderboard: each resolves to undefined if the server refused,
+ * or didn't answer.
+ */
 export interface ProfileRequests {
-  playerProfile: (player: PlayerInGame) => Promise<ProfileSnapshot | undefined>;
+  playerProfile: (player: ProfileOf) => Promise<ProfileSnapshot | undefined>;
   ownProfile: () => Promise<OwnProfileSnapshot | undefined>;
+  leaderboard: () => Promise<LeaderboardSnapshot | undefined>;
 }
 
-/** The requests, for the Profile and the sheets deep inside the screens. */
+/** The requests, for the Profile, the Leaderboard and the sheets deep inside the screens. */
 export const ProfilesContext = createContext<ProfileRequests | undefined>(undefined);
 
-/** A Profile asked for: on its way, there, or not coming, as the server refused or didn't answer. */
-export type Fetched<Profile> = { state: "loading" } | { state: "loaded"; profile: Profile } | { state: "failed" };
+/** Something asked for, such as a Profile: on its way, there, or not coming, as the server refused or didn't answer. */
+export type Fetched<Value> = { state: "loading" } | { state: "loaded"; value: Value } | { state: "failed" };
 
-/** What came back for a request, and which opening of the Profile it was made for. */
-interface Answer<Profile> {
+/** What came back for a request, and which opening it was made for. */
+interface Answer<Value> {
   opened: number;
-  profile: Profile | undefined;
+  value: Value | undefined;
 }
 
 /** What's shown of the answer for this opening: none yet while it's on its way, as an answer to an older one is stale. */
-const fetchedFrom = <Profile>(answer: Answer<Profile> | undefined, opened: number): Fetched<Profile> => {
+const fetchedFrom = <Value>(answer: Answer<Value> | undefined, opened: number): Fetched<Value> => {
   if (answer?.opened !== opened) return { state: "loading" };
-  return answer.profile ? { state: "loaded", profile: answer.profile } : { state: "failed" };
+  return answer.value ? { state: "loaded", value: answer.value } : { state: "failed" };
 };
 
 /**
- * The Profile of a Player in the viewer's Game, asked for again each time `opened` goes up, so it's never older than the
- * last opening. Nothing is asked while `opened` is 0, or for no Player.
+ * The Profile of a Player in the viewer's Game, or of an Account on the Leaderboard by its Profile ref, asked for again
+ * each time `opened` goes up, so it's never older than the last opening. Nothing is asked while `opened` is 0, or for
+ * no Player.
  */
-export const usePlayerProfile = (player: PlayerInGame | undefined, opened: number) => {
+export const usePlayerProfile = (player: ProfileOf | undefined, opened: number) => {
   const requests = use(ProfilesContext);
   const [answer, setAnswer] = useState<Answer<ProfileSnapshot>>();
   // The Player, as plain values, so a new object naming the same one doesn't ask again.
   const seat = player && "seat" in player ? player.seat : undefined;
   const index = player && "player" in player ? player.player : undefined;
+  const profileRef = player && "profileRef" in player ? player.profileRef : undefined;
 
   useEffect(() => {
-    const asked = seat !== undefined ? { seat } : index !== undefined ? { player: index } : undefined;
+    const asked = seat !== undefined
+      ? { seat }
+      : index !== undefined ? { player: index } : profileRef !== undefined ? { profileRef } : undefined;
     if (!requests || !asked || opened === 0) return;
     let current = true;
-    requests.playerProfile(asked).then((profile) => current && setAnswer({ opened, profile }));
+    requests.playerProfile(asked).then((value) => current && setAnswer({ opened, value }));
     return () => {
       current = false;
     };
-  }, [requests, seat, index, opened]);
+  }, [requests, seat, index, profileRef, opened]);
 
   return fetchedFrom(answer, opened);
 };
@@ -57,7 +65,24 @@ export const useOwnProfile = (opened: number) => {
   useEffect(() => {
     if (!requests || opened === 0) return;
     let current = true;
-    requests.ownProfile().then((profile) => current && setAnswer({ opened, profile }));
+    requests.ownProfile().then((value) => current && setAnswer({ opened, value }));
+    return () => {
+      current = false;
+    };
+  }, [requests, opened]);
+
+  return fetchedFrom(answer, opened);
+};
+
+/** This week's Leaderboard, with the viewer's own place, asked for again each time `opened` goes up. */
+export const useLeaderboard = (opened: number) => {
+  const requests = use(ProfilesContext);
+  const [answer, setAnswer] = useState<Answer<LeaderboardSnapshot>>();
+
+  useEffect(() => {
+    if (!requests || opened === 0) return;
+    let current = true;
+    requests.leaderboard().then((value) => current && setAnswer({ opened, value }));
     return () => {
       current = false;
     };

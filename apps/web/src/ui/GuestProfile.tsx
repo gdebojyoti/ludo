@@ -48,7 +48,7 @@ export default function GuestProfile({ playerName, onBack }: Props) {
                 <span className="flex size-8 flex-none items-center justify-center rounded-[10px] bg-ludo-card-sunk">
                   <PerkIcon aria-hidden />
                 </span>
-                <span className="pt-[5px]">{text}</span>
+                <span className="pt-[5px] text-ludo-ink-muted">{text}</span>
               </li>
             ))}
           </ul>

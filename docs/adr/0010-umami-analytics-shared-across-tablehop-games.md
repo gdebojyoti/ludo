@@ -27,6 +27,7 @@ Every custom event goes through one wrapper, `track()` in `apps/web/src/ui/analy
 | `ludo_sign_in_start` | Sign in with Google, on the start screen or the Profile tab, before the page goes to Google. | Nothing else |
 | `ludo_sign_out` | Sign out, on the Profile tab on phones or in the Profile dialog on desktop. | Nothing else |
 | `ludo_profile_open` | The Profile button, on the start screen on desktop, for a signed-in Player. | Nothing else |
+| `ludo_leaderboard_open` | The Leaderboard button, on the start screen on desktop. | Nothing else |
 | `ludo_theme_change` | Change theme, in Settings. | `theme` |
 | `ludo_dice_side_change` | The Dice on the left switch. | `on_left` |
 | `ludo_automatic_move_change` | The Automatic move switch. | `on` |
