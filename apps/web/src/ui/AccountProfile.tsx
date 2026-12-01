@@ -1,6 +1,6 @@
 import { Lock, Shirt } from "lucide-react";
 import { economyConfig, levelOf, type OwnProfileSnapshot, type Prize } from "@ludo/shared";
-import lightningFrame from "../cosmetics/avatar frames/_test/backgrounds.gallery_mls_yellowframe.png";
+import avatarFrame from "../cosmetics/avatar frames/_test/backgrounds.gallery_mls_yellowframe.png";
 import Avatar from "./Avatar";
 import { profileMessages } from "./messages";
 import { placeholderProfile, showPlaceholderProfile } from "./profilePlaceholder";
@@ -37,7 +37,7 @@ export default function AccountProfile({ playerName, balance, opened }: Props) {
             className="relative size-18 rounded-none! border-none text-[30px] font-normal!"
           />
           {/* In its frame, a Cosmetic, laid over the avatar's edges. */}
-          <img src={lightningFrame} alt="" className="pointer-events-none absolute inset-0 size-full" />
+          <img src={avatarFrame} alt="" className="pointer-events-none absolute inset-0 size-full" />
         </span>
         <div className="flex flex-col items-center gap-1">
           <h2 className="m-0 inline-flex items-center gap-2 font-ludo-display text-[26px] font-normal wrap-anywhere">
