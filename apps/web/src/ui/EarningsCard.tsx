@@ -61,7 +61,7 @@ export default function EarningsCard({ mode, standing, earnings, payout }: Props
               {resultMessages.levelChip(after.level)}
             </span>
             <span className="font-ludo-display text-xl">{resultMessages.levelUp(after.level)}</span> */}
-            <span className="text-center w-full">🎉 New level reached! 🎉</span>
+            <span className="text-center w-full">{resultMessages.newLevel}</span>
           </p>
         )}
         {note && <ResultNote note={note} />}

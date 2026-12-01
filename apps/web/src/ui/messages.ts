@@ -338,6 +338,7 @@ export const resultMessages = {
   oneKillWinNotWinner: "In One Kill Win, only the winner earns coins. Everyone who finishes still earns XP.",
   // The viewer's Level, and how far they are towards the next.
   levelUp: (level: number) => `You reached level ${level}!`,
+  newLevel: "🎉 New level reached! 🎉",
   levelChip: (level: number) => `Lv ${level}`,
   level: (level: number) => `Level ${level}`,
   levelXp: (xp: number, xpForNextLevel: number) => `${xp} / ${xpForNextLevel} XP`,
