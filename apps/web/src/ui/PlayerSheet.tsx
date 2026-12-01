@@ -120,7 +120,7 @@ export default function PlayerSheet({ ref, playerName, signedIn, isOwn }: Props)
     <dialog
       ref={ref}
       className="ludo-dialog mx-auto mt-auto mb-0 w-full max-w-[430px] rounded-t-[28px] bg-ludo-card px-4 pt-2.5 pb-7
-        font-ludo-ui text-ludo-ink motion-safe:animate-ludo-sheet-in"
+        text-left font-ludo-ui text-ludo-ink motion-safe:animate-ludo-sheet-in"
       aria-labelledby={nameId}
       onClick={closeOnScrimTap}
     >
