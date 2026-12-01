@@ -21,13 +21,20 @@ interface Props {
   /** On a card, on phones too; otherwise on the page on phones, and on the Start screen's panel on desktop. */
   onCard?: boolean;
   className?: string;
+  /** Whether signing in claims the Game just finished, as it does from the Result screen's offer to a Guest. */
+  claimGame?: boolean;
 }
 
 // For a Guest: Google's sign-in button, in Google's own light colours in every theme, and below it, why to sign in, or
 // that it didn't work: on the Start screen, and on a Guest's Profile tab.
-export default function SignIn({ pitch = startMessages.signInPitch, onCard = false, className = "" }: Props) {
+export default function SignIn({
+  pitch = startMessages.signInPitch,
+  onCard = false,
+  className = "",
+  claimGame = false,
+}: Props) {
   // If it works, the page goes to Google.
-  const { busy, failed, start } = useAccountsCall(signIn, "sign_in_start");
+  const { busy, failed, start } = useAccountsCall(() => signIn(claimGame), "sign_in_start");
 
   // The text below the button, and the error in its place, in the colours for what they're on.
   const textColour = onCard ? "text-ludo-ink-muted" : "text-ludo-on-page-muted xl:text-ludo-ink-muted";
