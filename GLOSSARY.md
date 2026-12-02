@@ -11,7 +11,7 @@ One of the people in a **Game**. A Player is recognised across visits, as a **Gu
 _Avoid_: user, opponent (except relative to another player)
 
 **Player name**:
-The name a **Player** is shown by to the other **Players**. A **Guest**'s is picked at random for them on their first visit, and an **Account**'s is its Google name, for now.
+The name a **Player** is shown by to the other **Players**. A **Guest**'s is picked at random for them on their first visit, and they can pick another at random. An **Account**'s is its Google name as it was when the Account was made, and can't be changed.
 _Avoid_: username, nickname, display name
 
 **Host**:
