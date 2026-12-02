@@ -40,6 +40,7 @@ export const economyConfig: EconomyConfig = {
   signUpBonus: { coins: 75, xp: 175 },
   // Added to the Sign-up bonus for an Account created to claim the Game just finished: more than any one Game pays.
   claimExtra: { coins: 50, xp: 200 },
-  // One Level for every 200 XP, for now.
-  xpPerLevel: 200,
+  // Reaching Level L takes 100 × (L − 1) + 5 × (L − 1)² XP in all (ADR-0017): 105 XP from Level 1, then 10 more for
+  // each Level after.
+  levelCurve: { base: 100, growth: 5 },
 };

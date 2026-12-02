@@ -45,7 +45,7 @@ const economy: EconomyConfig = {
   leaderboardSize: 50,
   signUpBonus: { coins: 100, xp: 50 },
   claimExtra: { coins: 60, xp: 250 },
-  xpPerLevel: 200,
+  levelCurve: { base: 100, growth: 5 },
 };
 
 /** A Player who finished a 4-Player Classic Game against humans, played for 30 Turns, in this Standing. */
@@ -201,12 +201,29 @@ describe("the Sign-up bonus", () => {
 
 describe("the Level", () => {
   it.each([
-    [0, { level: 1, xpIntoLevel: 0, xpForNextLevel: 200 }],
-    [199, { level: 1, xpIntoLevel: 199, xpForNextLevel: 200 }],
-    [200, { level: 2, xpIntoLevel: 0, xpForNextLevel: 200 }],
-    [470, { level: 3, xpIntoLevel: 70, xpForNextLevel: 200 }],
-  ])("of an Account with %i XP is one more for each Level's worth of XP, from Level 1", (xp, level) => {
+    [0, { level: 1, xpIntoLevel: 0, xpForNextLevel: 105 }],
+    [104, { level: 1, xpIntoLevel: 104, xpForNextLevel: 105 }],
+    [105, { level: 2, xpIntoLevel: 0, xpForNextLevel: 115 }],
+    [300, { level: 3, xpIntoLevel: 80, xpForNextLevel: 125 }],
+    [16_905, { level: 50, xpIntoLevel: 0, xpForNextLevel: 595 }],
+  ])("of an Account with %i XP follows the curve, each Level taking 10 XP more than the one before", (xp, level) => {
     expect(levelOf(xp, economy)).toEqual(level);
+  });
+
+  it("starts exactly at each Level's XP, with a point less still the Level before, up to Level 1,000", () => {
+    for (let level = 2; level <= 1_000; level++) {
+      const passed = level - 1;
+      const xp = 100 * passed + 5 * passed * passed;
+
+      expect(levelOf(xp, economy).level).toBe(level);
+      expect(levelOf(xp - 1, economy).level).toBe(level - 1);
+    }
+  });
+
+  it("is one more for each Level's worth of XP on a curve that doesn't grow", () => {
+    const flat = { ...economy, levelCurve: { base: 200, growth: 0 } };
+
+    expect(levelOf(470, flat)).toEqual({ level: 3, xpIntoLevel: 70, xpForNextLevel: 200 });
   });
 });
 
