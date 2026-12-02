@@ -1,6 +1,7 @@
 import type { LeaderboardEntry } from "@ludo/shared";
 import Avatar from "./Avatar";
-import { leaderboardMessages, playerSheetMessages, profileMessages } from "./messages";
+import { commonMessages, leaderboardMessages, playerSheetMessages, profileMessages } from "./messages";
+import XpIcon from "./XpIcon";
 
 interface Props {
   entry: LeaderboardEntry;
@@ -16,8 +17,8 @@ const medals: Record<number, string> = {
 };
 
 // An Account on the Leaderboard, opening its Profile: its place, its avatar, its Player name and Level, and its XP this
-// week. The viewer's own stands out, outlined in ivory and named in gold, as on the Result screen. Its edge is thicker,
-// so it has less padding, to stay the same size.
+// week. The viewer's own stands out, outlined in ivory and named "You" in gold, as on the Result screen. Its edge is
+// thicker, so it has less padding, to stay the same size.
 export default function LeaderboardRow({ entry, isOwn, onOpen }: Props) {
   const { place, playerName, level, xp } = entry;
   const shownName = playerName ?? profileMessages.unnamedPlayer;
@@ -50,13 +51,16 @@ export default function LeaderboardRow({ entry, isOwn, onOpen }: Props) {
               isOwn ? "font-bold text-ludo-accent-light" : "font-semibold"
             }`}
           >
-            {shownName}
+            {isOwn ? commonMessages.you : shownName}
           </span>
           <span className={`text-xs ${isOwn ? "font-semibold text-ludo-accent-light" : "text-ludo-on-page-muted"}`}>
-            {isOwn ? leaderboardMessages.ownLevel(level) : profileMessages.level(level)}
+            {profileMessages.level(level)}
           </span>
         </span>
-        <span className="flex-none text-[15px] font-bold">{leaderboardMessages.xp(xp)}</span>
+        <span className="inline-flex flex-none items-center gap-[3px] text-[15px] font-bold">
+          {leaderboardMessages.xp(xp)}
+          <XpIcon size={15} />
+        </span>
       </button>
     </li>
   );

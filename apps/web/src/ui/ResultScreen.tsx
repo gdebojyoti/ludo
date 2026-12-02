@@ -16,6 +16,7 @@ import GuestOffer from "./GuestOffer";
 import Header from "./Header";
 import { boardMessages, commonMessages, resultMessages } from "./messages";
 import PlayerAvatar from "./PlayerAvatar";
+import XpIcon from "./XpIcon";
 
 interface Props {
   mode: GameMode;
@@ -155,7 +156,7 @@ export default function ResultScreen({ mode, board, earnings, payout, onBackToSt
                     {line && (
                       <span
                         className={`text-xs ${
-                          isViewer ? "font-semibold text-ludo-accent-light" : "text-ludo-on-page-muted"
+                          isViewer ? "text-ludo-accent-light" : "text-ludo-on-page-muted"
                         }`}
                       >
                         {line}
@@ -163,17 +164,18 @@ export default function ResultScreen({ mode, board, earnings, payout, onBackToSt
                     )}
                   </span>
                   {paid && (
-                    <span className="flex flex-none flex-col items-end gap-[3px]">
+                    <span className="flex flex-none flex-col items-end gap-[3px] text-xs">
                       {paid.coins > 0 && (
-                        <span className="inline-flex items-center gap-[5px] text-sm font-bold">
-                          <Coin size={14} />
+                        <span className="inline-flex items-center gap-[3px]">
                           {resultMessages.coinsEarned(paid.coins)}
+                          <Coin size={14} />
                           <span className="sr-only">{` ${resultMessages.coinsLabel}`}</span>
                         </span>
                       )}
                       {paid.xp > 0 && (
-                        <span className="text-xs font-semibold text-ludo-accent-light">
+                        <span className="inline-flex items-center gap-[3px]">
                           {resultMessages.xpEarned(paid.xp)}
+                          <XpIcon size={12} />
                         </span>
                       )}
                     </span>

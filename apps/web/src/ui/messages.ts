@@ -119,8 +119,8 @@ export const profileMessages = {
   },
   noPassword: "No password to make or forget.",
   level: (level: number) => `Lv ${level}`,
-  xp: (xp: number, xpForNextLevel: number, level: number) =>
-    `${xp} / ${xpForNextLevel} XP · ${xpForNextLevel - xp} to level ${level + 1}`,
+  // The XP towards the next Level, followed by the XP icon.
+  xp: (xp: number, xpForNextLevel: number) => `${xp} / ${xpForNextLevel}`,
   xpLabel: (xp: number, xpForNextLevel: number, level: number) =>
     `${xp} of ${xpForNextLevel} XP towards level ${level + 1}`,
   statsHeading: "Stats",
@@ -175,8 +175,8 @@ export const leaderboardMessages = {
     return `Resets in ${hours > 0 ? `${hours}h ${minutes % 60}m` : `${minutes}m`}`;
   },
   thisWeek: "This week",
-  xp: (xp: number) => `${xp.toLocaleString("en")} XP`,
-  ownLevel: (level: number) => `You · Lv ${level}`,
+  // Followed by the XP icon.
+  xp: (xp: number) => xp.toLocaleString("en"),
   guestTitle: "Get on the leaderboard",
   guestPitch: "Sign in to earn XP from your games and climb this week's leaderboard.",
   notOnIt: "You're not on it yet this week. Earn XP in a game with another person to get on it.",
@@ -346,7 +346,8 @@ export const resultMessages = {
   place: (standing: number) => `${ordinal(standing)} place`,
   coinsEarned: (coins: number) => `+${coins.toLocaleString("en")}`,
   coinsLabel: "coins",
-  xpEarned: (xp: number) => `+${xp.toLocaleString("en")} XP`,
+  // Beside the XP icon.
+  xpEarned: (xp: number) => `+${xp.toLocaleString("en")}`,
   nothingEarned: "No coins or XP this time",
   calculating: "Working out your coins and XP…",
   failed: "Your coins and XP couldn't be worked out this time.",
@@ -365,7 +366,8 @@ export const resultMessages = {
   newLevel: "🎉 New level reached! 🎉",
   levelChip: (level: number) => `Lv ${level}`,
   level: (level: number) => `Level ${level}`,
-  levelXp: (xp: number, xpForNextLevel: number) => `${xp} / ${xpForNextLevel} XP`,
+  // Followed by the XP icon.
+  levelXp: (xp: number, xpForNextLevel: number) => `${xp} / ${xpForNextLevel}`,
   levelXpLabel: (xp: number, xpForNextLevel: number, level: number) =>
     `${xp} of ${xpForNextLevel} XP towards level ${level + 1}`,
   // A Guest's offer to create an Account and claim the Game.
