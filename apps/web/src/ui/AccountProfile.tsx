@@ -9,6 +9,7 @@ import { seatView } from "./seatView";
 import SignOut from "./SignOut";
 import StatsByMode from "./StatsByMode";
 import SupporterBadge from "./SupporterBadge";
+import XpIcon from "./XpIcon";
 
 interface Props {
   playerName: string;
@@ -60,8 +61,9 @@ export default function AccountProfile({ playerName, balance, opened }: Props) {
               >
                 {profileMessages.level(progress.level)}
               </span>
-              <span className="text-xs text-ludo-on-page-muted">
-                {profileMessages.xp(progress.xpIntoLevel, progress.xpForNextLevel, progress.level)}
+              <span className="inline-flex items-center gap-[3px] text-xs text-ludo-on-page-muted">
+                {profileMessages.xp(progress.xpIntoLevel, progress.xpForNextLevel)}
+                <XpIcon size={12} />
               </span>
             </div>
             <div

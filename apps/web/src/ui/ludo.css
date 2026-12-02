@@ -1,5 +1,5 @@
 /* Must come before everything else in the file. Loaded from CSS, not index.html, so the host app gets it too. */
-@import url("https://fonts.googleapis.com/css2?family=Marcellus&family=Figtree:wght@400;500;600;700&family=Bricolage+Grotesque:wght@800&family=Nunito+Sans:wght@400;500;600;700;800&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Marcellus&family=Figtree:wght@400;500;600;700;800&family=Bricolage+Grotesque:wght@800&family=Nunito+Sans:wght@400;500;600;700;800&display=swap");
 @import "tailwindcss";
 
 /*

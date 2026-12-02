@@ -1,6 +1,7 @@
 import type { Prize } from "@ludo/shared";
 import Coin from "./Coin";
 import { resultMessages } from "./messages";
+import XpIcon from "./XpIcon";
 
 interface Props {
   earned: Prize;
@@ -17,14 +18,17 @@ export default function EarnedAmounts({ earned: { coins, xp }, onCard = false }:
   return (
     <p className="m-0 flex flex-wrap items-center gap-x-[22px] gap-y-1 font-ludo-display text-[28px] leading-tight">
       {coins > 0 && (
-        <span className="inline-flex items-center gap-2">
+        <span className="inline-flex items-center gap-[5px]">
           <Coin size={26} />
           {resultMessages.coinsEarned(coins)}
           <span className="sr-only">{` ${resultMessages.coinsLabel}`}</span>
         </span>
       )}
       {xp > 0 && (
-        <span className={onCard ? "" : "text-ludo-accent-light"}>{resultMessages.xpEarned(xp)}</span>
+        <span className={`inline-flex items-center gap-[5px] ${onCard ? "" : "text-ludo-accent-light"}`}>
+          <XpIcon size={22} />
+          {resultMessages.xpEarned(xp)}
+        </span>
       )}
     </p>
   );
