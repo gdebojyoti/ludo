@@ -36,7 +36,7 @@ const economy: EconomyConfig = {
   leaderboardSize: 50,
   signUpBonus: { coins: 100, xp: 10 },
   claimExtra: { coins: 40, xp: 500 },
-  xpPerLevel: 200,
+  levelCurve: { base: 200, growth: 0 },
 };
 
 // 08:30 IST on 30 November, in the day the Coin cap counts from 00:00 IST that morning.

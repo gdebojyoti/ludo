@@ -40,8 +40,17 @@ export interface EconomyConfig {
    * than any one Game pays, so a claim always gives more than the Game would have, without paying the Game itself.
    */
   claimExtra: Prize;
-  /** The XP each Level takes, the same for every one, from Level 1 at no XP. */
-  xpPerLevel: number;
+  /**
+   * The XP the Levels take (ADR-0017): reaching Level L takes `base × (L − 1) + growth × (L − 1)²` in all, from Level 1
+   * at no XP, so each Level takes `2 × growth` more than the one before.
+   */
+  levelCurve: LevelCurve;
+}
+
+/** The two numbers the Level curve is worked out from (ADR-0017). */
+export interface LevelCurve {
+  base: number;
+  growth: number;
 }
 
 /** What a Game of one Game mode pays. A Game mode that has no bonus sets it to none. */
@@ -128,8 +137,25 @@ export interface LevelProgress {
 }
 
 /** The Level an Account with this much XP is at, and how far it is towards the next. */
-export const levelOf = (xp: number, { xpPerLevel }: EconomyConfig): LevelProgress => {
-  return { level: Math.floor(xp / xpPerLevel) + 1, xpIntoLevel: xp % xpPerLevel, xpForNextLevel: xpPerLevel };
+export const levelOf = (xp: number, { levelCurve }: EconomyConfig): LevelProgress => {
+  // The Levels passed, from solving the curve for this XP. The square root can be a point off on a Level's boundary, so
+  // it's checked against the curve in whole numbers.
+  let passed = Math.max(estimateLevelsPassed(xp, levelCurve), 0);
+  while (passed > 0 && xpToPass(passed, levelCurve) > xp) passed--;
+  while (xpToPass(passed + 1, levelCurve) <= xp) passed++;
+  const start = xpToPass(passed, levelCurve);
+  return { level: passed + 1, xpIntoLevel: xp - start, xpForNextLevel: xpToPass(passed + 1, levelCurve) - start };
+};
+
+/** All the XP it takes to pass this many Levels, from Level 1. */
+const xpToPass = (levels: number, { base, growth }: LevelCurve): number => {
+  return base * levels + growth * levels * levels;
+};
+
+/** How many Levels this much XP passes, from solving the curve, which can be a point off. */
+const estimateLevelsPassed = (xp: number, { base, growth }: LevelCurve): number => {
+  if (growth === 0) return Math.floor(xp / base);
+  return Math.floor((Math.sqrt(base * base + 4 * growth * xp) - base) / (2 * growth));
 };
 
 /** What the Player's Standing pays in their Game mode, with its bonuses, against humans. */

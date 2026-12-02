@@ -94,8 +94,11 @@ describe("the economy config", () => {
     expect(Number.isInteger(economyConfig.dailyCoinCap) && economyConfig.dailyCoinCap >= 0).toBe(true);
   });
 
-  it("takes a whole number of XP, at least 1, for each Level", () => {
-    expect(Number.isInteger(economyConfig.xpPerLevel) && economyConfig.xpPerLevel >= 1).toBe(true);
+  it("puts Levels on a curve of whole numbers: at least 1 XP for each Level, growing by none or more (ADR-0017)", () => {
+    const { base, growth } = economyConfig.levelCurve;
+
+    expect(Number.isInteger(base) && base >= 1).toBe(true);
+    expect(Number.isInteger(growth) && growth >= 0).toBe(true);
   });
 
   it("adds more for a claim than any one Game pays, in Coins and in XP (ADR-0012)", () => {

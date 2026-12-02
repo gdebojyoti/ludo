@@ -19,7 +19,7 @@ const economy: EconomyConfig = {
   leaderboardSize: 2,
   signUpBonus: { coins: 100, xp: 50 },
   claimExtra: { coins: 60, xp: 250 },
-  xpPerLevel: 200,
+  levelCurve: { base: 200, growth: 0 },
 };
 
 // Wednesday 2 December 2026, at noon IST. The week started at 00:00 IST that day, 18:30 UTC the day before.
