@@ -82,6 +82,12 @@ export const createCosmetics = (
     return shownOf(await accounts.findEquippedCosmetics(accountId));
   };
 
+  /** The Avatars the Accounts with these IDs have equipped, by Account ID, read from the store as `findShownBy` does. */
+  const findAvatars = async (accountIds: string[]): Promise<Map<string, string>> => {
+    const avatars = await accounts.findAvatars(accountIds);
+    return new Map([...avatars].filter(([, cosmeticId]) => findCosmetic(cosmeticId)));
+  };
+
   /** The Theme the Account has equipped, only for its own Player, or null for none. */
   const themeOf = (accountId: string): string | null => {
     return inCatalogue(equippedBy.get(accountId) ?? {}).theme ?? null;
@@ -126,7 +132,7 @@ export const createCosmetics = (
     return { ok: true };
   });
 
-  return { load, grantLevelRewards, shownBy, findShownBy, themeOf, lockerOf, buy, equip };
+  return { load, grantLevelRewards, shownBy, findShownBy, findAvatars, themeOf, lockerOf, buy, equip };
 };
 
 export type Cosmetics = ReturnType<typeof createCosmetics>;

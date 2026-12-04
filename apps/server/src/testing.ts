@@ -406,9 +406,11 @@ export const startServer = async (
 
   const seenAccounts = () => accountStore.seenAccounts();
 
-  const ledger = (accountId: string) => accountStore.findLedger(accountId);
+  // The store the server runs on: the test's own, if it gave one.
+  const accounts = options?.accounts ?? accountStore;
+  const ledger = (accountId: string) => accounts.findLedger(accountId);
   const giveTitle = (accountId: string, titleId: TitleId, at: Date) => {
-    return accountStore.giveTitle(accountId, titleId, titleConfig[titleId].exclusive, at);
+    return accounts.giveTitle(accountId, titleId, titleConfig[titleId].exclusive, at);
   };
 
   const debugGames = async () => {
