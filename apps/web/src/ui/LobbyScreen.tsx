@@ -11,7 +11,6 @@ import LeaveButton from "./LeaveButton";
 import Notice from "./Notice";
 import { commonMessages, leaveMessages, lobbyMessages, spacedGameCode } from "./messages";
 import PlayerAvatar from "./PlayerAvatar";
-import PlayerTitle from "./PlayerTitle";
 import SnowCap from "./SnowCap";
 
 interface Props {
@@ -209,9 +208,6 @@ export default function LobbyScreen({ game, playerName, disabled, notice, error,
                 >
                   {player.playerName}
                 </span>
-                {player.title && (
-                  <PlayerTitle title={player.title} className="text-[10px] leading-tight text-ludo-accent-light" />
-                )}
                 {about && (
                   <span
                     className={`text-xs ${isViewer ? "font-semibold text-ludo-accent-light" : "text-ludo-on-page-muted"}`}
