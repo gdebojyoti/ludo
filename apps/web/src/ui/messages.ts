@@ -269,7 +269,7 @@ export const leaveMessages = {
     title: "Leave this game?",
     message: "You'll forfeit. Your tokens come off the board and your seat stays empty. " + (
       otherNames.length === 1 ? `${nameList(otherNames)} wins.` : `${nameList(otherNames)} keep playing.`
-    ) + (endsStreak ? " If you're on a winning streak, it ends." : ""),
+    ) + (endsStreak ? "\nIf you're on a winning streak, it ends." : ""),
     stay: "Stay in the game",
     leave: "Leave and forfeit",
   }),

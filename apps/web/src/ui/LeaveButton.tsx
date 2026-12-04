@@ -10,7 +10,7 @@ export interface LeaveText {
   /** The button's text on desktop, beside its icon. */
   button: string;
   title: string;
-  /** What Leaving does. */
+  /** What Leaving does. A `\n` in it starts a new line. */
   message: string;
   stay: string;
   leave: string;
@@ -47,7 +47,9 @@ export default function LeaveButton({ disabled, text, onLeave }: Props) {
       </Button>
       {/* A tap on the scrim, outside the card, is a choice to stay. */}
       <DialogCard ref={dialogRef} icon={LogOut} title={text.title}>
-        <p className="m-0 text-center text-[15px] leading-normal text-ludo-ink-muted">{text.message}</p>
+        <p className="m-0 text-center text-[15px] leading-normal whitespace-pre-line text-ludo-ink-muted">
+          {text.message}
+        </p>
         <div className="mt-2 flex flex-col gap-2.5">
           <Button variant="solid" onClick={() => dialogRef.current?.close()}>
             {text.stay}
