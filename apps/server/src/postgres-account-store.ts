@@ -1,6 +1,6 @@
 // The Account store in Postgres, in the `ludo` schema's `seen_accounts`, `account_settings`, `ledger` and `account_titles`
 // tables.
-import { isTitleId, type Prize, type Settings } from "@ludo/shared";
+import { isTitleId, weekLength, type AchievementId, type Prize, type Settings } from "@ludo/shared";
 import type pg from "pg";
 
 import { capped, recorded, type AccountStore, type LeaderboardPlace, type LedgerEntry } from "./account-store.js";
@@ -11,6 +11,7 @@ interface LedgerRow {
   source: LedgerEntry["source"];
   game_id: string | null;
   against_humans: boolean | null;
+  achievement_id: string | null;
   created_at: Date;
 }
 
@@ -25,6 +26,12 @@ interface LeaderboardRow {
 }
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Picks out the ledger's rows the Leaderboard counts: XP from a Game against humans. A Game that paid only Coins isn't
+ * counted, so it doesn't make an Account look like it reached its XP later.
+ */
+const countsOnLeaderboard = "source = 'game' AND against_humans AND xp > 0";
 
 export const createPostgresAccountStore = (pool: pg.Pool): AccountStore => {
   return {
@@ -89,9 +96,39 @@ export const createPostgresAccountStore = (pool: pg.Pool): AccountStore => {
       // Read in the transaction, under the lock, so it has this Game's row, and no Game's paid after it.
       return { ...earnings, balance: await balanceOf(client, pay.accountId) };
     }),
+    grantAchievements: (accountId, grants, at) => inTransaction(pool, async (client) => {
+      const granted: AchievementId[] = [];
+      for (const { achievementId, coins, xp, titleId } of grants) {
+        // The index on an Account's Achievements is unique, so of two grants of one at the same moment, only one adds a
+        // row, and only it gives the Title.
+        const { rowCount } = await client.query(
+          `INSERT INTO ledger (account_id, coins, xp, source, achievement_id, created_at)
+           VALUES ($1, $2, $3, 'achievement', $4, $5)
+           ON CONFLICT (account_id, achievement_id) WHERE source = 'achievement' DO NOTHING`,
+          [accountId, coins, xp, achievementId, at],
+        );
+        if (rowCount !== 1) continue;
+        granted.push(achievementId);
+        if (titleId === null) continue;
+        await client.query(
+          `INSERT INTO account_titles (account_id, title_id, source, achievement_id, given_at)
+           VALUES ($1, $2, 'achievement', $3, $4)`,
+          [accountId, titleId, achievementId, at],
+        );
+      }
+      return granted;
+    }),
+    findAchievements: async (accountId) => {
+      const { rows } = await pool.query<{ achievement_id: string; created_at: Date }>(
+        `SELECT achievement_id, created_at FROM ledger
+         WHERE account_id = $1 AND source = 'achievement' ORDER BY id DESC`,
+        [accountId],
+      );
+      return rows.map((row) => ({ achievementId: row.achievement_id, at: row.created_at.toISOString() }));
+    },
     findLedger: async (accountId) => {
       const { rows } = await pool.query<LedgerRow>(
-        `SELECT coins, xp, source, game_id, against_humans, created_at FROM ledger
+        `SELECT coins, xp, source, game_id, against_humans, achievement_id, created_at FROM ledger
          WHERE account_id = $1 ORDER BY created_at, id`,
         [accountId],
       );
@@ -100,14 +137,14 @@ export const createPostgresAccountStore = (pool: pg.Pool): AccountStore => {
     findBalance: (accountId) => balanceOf(pool, accountId),
     findLeaderboard: async (since, size, viewerAccountId) => {
       // `week` adds up each Account's XP from Games against humans since the week started, with when it reached it, its
-      // latest row's time. Only rows with XP are read, so a Game that paid only Coins doesn't make it look later.
+      // latest row's time.
       // `rank()` gives Accounts on the same XP one place and skips the places they'd have had, as Standings do, and
       // `row_number()` numbers them one after the other, the first to reach their XP first. Only the rows the
       // Leaderboard sends are read on, to add up all their XP for their Levels.
       const { rows } = await pool.query<LeaderboardRow>(
         `WITH week AS (
            SELECT account_id, sum(xp)::integer AS week_xp, max(created_at) AS reached_at FROM ledger
-           WHERE source = 'game' AND against_humans AND xp > 0 AND created_at >= $1
+           WHERE ${countsOnLeaderboard} AND created_at >= $1
            GROUP BY account_id
          ), listed AS (
            SELECT account_id, profile_ref, week_xp,
@@ -127,6 +164,23 @@ export const createPostgresAccountStore = (pool: pg.Pool): AccountStore => {
       };
       const own = rows.find((row) => row.account_id === viewerAccountId);
       return { top: rows.filter((row) => row.listed_order <= size).map(place), own: own ? place(own) : null };
+    },
+    hasToppedAWeek: async (accountId, weekStart) => {
+      // `weeks_ago` numbers each past week by how long before `weekStart` it was, from 1 for the latest. `rank()` gives
+      // Accounts tied on a week's XP the same place, as the Leaderboard does.
+      const { rowCount } = await pool.query(
+        `WITH past AS (
+           SELECT account_id, xp, ceil(extract(epoch FROM $2::timestamptz - created_at) * 1000 / $3) AS weeks_ago
+           FROM ledger
+           WHERE ${countsOnLeaderboard} AND created_at < $2
+         ), placed AS (
+           SELECT account_id, rank() OVER (PARTITION BY weeks_ago ORDER BY sum(xp) DESC) AS place
+           FROM past GROUP BY weeks_ago, account_id
+         )
+         SELECT 1 FROM placed WHERE account_id = $1 AND place = 1 LIMIT 1`,
+        [accountId, weekStart, weekLength],
+      );
+      return rowCount === 1;
     },
     findAccountByProfileRef: async (profileRef) => {
       // Anything that isn't a UUID can't be a Profile ref, and Postgres would refuse to compare it with one.
@@ -194,6 +248,7 @@ const fromLedgerRow = (row: LedgerRow): LedgerEntry => {
     source: row.source,
     gameId: row.game_id,
     againstHumans: row.against_humans,
+    achievementId: row.achievement_id,
     at: row.created_at.toISOString(),
   };
 };

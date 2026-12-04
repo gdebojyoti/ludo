@@ -75,6 +75,8 @@ export interface GameResultStore {
   findRivals: (accountId: string, limit: number) => Promise<Rival[]>;
   /** The Account's record against the other Account, from the results they're both on that count. */
   findRecord: (accountId: string, otherAccountId: string) => Promise<RecordAgainst>;
+  /** Every result the Account is on that counts, the first Game to end first. */
+  findResultsThatCount: (accountId: string) => Promise<GameResult[]>;
 }
 
 /** Another Account on results an Account is on, and the Account's record against it. */
@@ -158,6 +160,13 @@ export const createMemoryGameResultStore = (): MemoryGameResultStore => {
       }
       return record;
     },
+    findResultsThatCount: async (accountId) => {
+      // As Postgres orders them, then by the Game's ID, as Postgres does too, so a tie always comes out in one order.
+      return counted()
+        .filter((result) => result.players.some((player) => player.accountId === accountId))
+        .sort((one, other) => compare(one.endedAt, other.endedAt) || compare(one.gameId, other.gameId))
+        .map((result) => structuredClone(result));
+    },
     results: () => [...results.values()].map((result) => structuredClone(result)),
   };
 };
@@ -190,7 +199,7 @@ export const payoutFor = (result: EndedGameResult, player: PlayerResult): Payout
 export type EndedGameResult = GameResult & { rounds: number };
 
 /** Whether the Game was won by every other Player Leaving: only the winner didn't. */
-const endedByForfeit = (players: PlayerResult[]) => players.filter((player) => !player.left).length === 1;
+export const endedByForfeit = (players: PlayerResult[]) => players.filter((player) => !player.left).length === 1;
 
 /**
  * The result of a Game that has been won, as of `endedAt`, or undefined if it hasn't been won, with whether it counts

@@ -185,7 +185,8 @@ const prizeFor = ({ mode, players, standing, captures, tokensHome }: PayoutFor, 
 };
 
 const dayLength = 24 * 60 * 60_000;
-const weekLength = 7 * dayLength;
+/** How long a week on the Leaderboard is, in milliseconds. */
+export const weekLength = 7 * dayLength;
 
 /** When the day the Coin cap counts started, as of `now`: the latest reset at or before it. */
 export const dayStartedAt = (now: Date, { utcOffsetMinutes }: EconomyConfig["dailyReset"]): Date => {

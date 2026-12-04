@@ -1,10 +1,17 @@
 import { createServer, type Server as HttpServer } from "node:http";
 
-import { economyConfig, signUpBonusFor, type EconomyConfig } from "@ludo/shared";
+import {
+  achievementConfig,
+  economyConfig,
+  signUpBonusFor,
+  type Achievements,
+  type EconomyConfig,
+} from "@ludo/shared";
 import express from "express";
 import { Server } from "socket.io";
 
 import { createMemoryAccountStore, type AccountStore } from "./account-store.js";
+import { createAchievements } from "./achievements.js";
 import type { Config } from "./config.js";
 import { handleDebugGames } from "./debug-games.js";
 import { withDevClock, withDevPay } from "./dev-settings.js";
@@ -47,6 +54,8 @@ export interface GameServerOptions {
   accounts?: AccountStore;
   /** Every amount, cap and reset time Coins and XP are paid by: Ludo's own unless it's given, as tests do. */
   economy?: EconomyConfig;
+  /** The Achievements that Accounts can earn: Ludo's own unless they're given, as tests do. */
+  achievements?: Achievements;
   /** Makes every random choice, such as Game codes. Tests replace it to make them predictable. */
   randomInt?: RandomInt;
   /**
@@ -89,10 +98,21 @@ export const createGameServer = (config: Config, options: GameServerOptions = {}
   const accounts = withDevPay(options.accounts ?? createMemoryAccountStore(), config.devSettings);
   const economy = options.economy ?? economyConfig;
   const now = withDevClock(options.now ?? (() => new Date()), config.devSettings);
+  const notifier = createGameNotifier();
+  const gameResults = options.gameResults ?? createMemoryGameResultStore();
+  const achievements = createAchievements(
+    gameResults,
+    accounts,
+    notifier,
+    options.achievements ?? achievementConfig,
+    economy,
+    now,
+  );
   identifyPlayers(io, {
     sessionCookieName: config.sessionCookieName,
     checkSession: options.checkSession,
     markSeen: (accountId, claimGame) => accounts.markSeen(accountId, signUpBonusFor(claimGame, economy), now()),
+    grantAchievements: achievements.grantOnConnecting,
     findShownTitle: (accountId) => accounts.findShownTitle(accountId),
   });
   io.on("connection", (socket) => {
@@ -102,14 +122,13 @@ export const createGameServer = (config: Config, options: GameServerOptions = {}
       if (typeof packet.at(-1) === "function") next();
     });
   });
-  const notifier = createGameNotifier();
-  const gameResults = options.gameResults ?? createMemoryGameResultStore();
   const findAccountNames = options.findAccountNames ?? (async () => new Map<string, string>());
-  const profiles = createProfiles(gameResults, accounts, findAccountNames, economy, now);
+  const profiles = createProfiles(gameResults, accounts, achievements, findAccountNames, economy, now);
   const gameService = createGameService(
     createMemoryGameStore(),
     gameResults,
     accounts,
+    achievements,
     notifier,
     options.randomInt,
     now,

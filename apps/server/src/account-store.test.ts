@@ -91,7 +91,7 @@ describe.each([
       await markSeen(accountId);
 
       expect(await store().findLedger(accountId)).toEqual([
-        { coins: 100, xp: 50, source: "signUpBonus", gameId: null, againstHumans: null, at: morning },
+        { coins: 100, xp: 50, source: "signUpBonus", gameId: null, againstHumans: null, achievementId: null, at: morning },
       ]);
       expect(await store().findBalance(accountId)).toEqual({ coins: 100, xp: 50 });
     });
@@ -121,8 +121,8 @@ describe.each([
       await store().payForGame({ ...game, gameId: other, againstHumans: false, coins: 0, xp: 30, at: new Date(noon) }, cap);
 
       expect(await store().findLedger(accountId)).toEqual([
-        { coins: 20, xp: 100, source: "game", gameId: one, againstHumans: true, at: morning },
-        { coins: 0, xp: 30, source: "game", gameId: other, againstHumans: false, at: noon },
+        { coins: 20, xp: 100, source: "game", gameId: one, againstHumans: true, achievementId: null, at: morning },
+        { coins: 0, xp: 30, source: "game", gameId: other, againstHumans: false, achievementId: null, at: noon },
       ]);
       expect(await store().findBalance(accountId)).toEqual({ coins: 20, xp: 130 });
     });
@@ -341,6 +341,28 @@ describe.each([
       expect((await leaderboard(50, null)).own).toBeNull();
     });
 
+    it("says whether an Account finished any past week first, or tied first", async () => {
+      // Years before anything in the other tests, as it counts the weeks before its own too.
+      since = new Date(Date.UTC(2001, 0, 9));
+      const [luna, ginny, cho] = [await newAccount(), await newAccount(), await newAccount()];
+      const week = 7 * 24;
+      // The first moment of the week before last, in which Luna and Ginny tie, ahead of Cho.
+      await pay(luna, 100, { hours: -2 * week });
+      await pay(ginny, 60, { hours: -2 * week + 1 });
+      await pay(ginny, 40, { hours: -week - 1 });
+      await pay(cho, 50, { hours: -2 * week + 1 });
+      // This week, so far, and one only against AI Players.
+      await pay(cho, 500, { hours: 0 });
+      await pay(cho, 500, { hours: -2 * week, againstHumans: false });
+
+      expect(await store().hasToppedAWeek(luna, since)).toBe(true);
+      expect(await store().hasToppedAWeek(ginny, since)).toBe(true);
+      expect(await store().hasToppedAWeek(cho, since)).toBe(false);
+      expect(await store().hasToppedAWeek(cho, new Date(since.getTime() + week * hour))).toBe(true);
+      // Before that week ended.
+      expect(await store().hasToppedAWeek(luna, new Date(since.getTime() - 2 * week * hour))).toBe(false);
+    });
+
     it("gives each Account a Profile ref of its own, not its ID, that finds it again", async () => {
       const [luna, ginny] = [await newAccount(), await newAccount()];
       await pay(luna, 200);
@@ -358,6 +380,81 @@ describe.each([
     it("finds no Account by a Profile ref it never gave", async () => {
       expect(await store().findAccountByProfileRef(randomUUID())).toBeNull();
       expect(await store().findAccountByProfileRef("not a ref")).toBeNull();
+    });
+  });
+
+  describe("Achievements (ADR-0019)", () => {
+    const firstWin = { achievementId: "firstWin", coins: 0, xp: 100, titleId: null } as const;
+    const legend = { achievementId: "ludoLegend", coins: 50, xp: 500, titleId: "ludoLegend" } as const;
+
+    /** A new Account, seen, with nothing from its Sign-up bonus. */
+    const seenAccount = async () => {
+      const accountId = randomUUID();
+      await store().markSeen(accountId, { coins: 0, xp: 0 }, new Date(morning));
+      return accountId;
+    };
+
+    it("records each with what it gives, and its Title, as from it, the newest found first", async () => {
+      const luna = await seenAccount();
+
+      expect(await store().grantAchievements(luna, [firstWin], new Date(morning))).toEqual(["firstWin"]);
+      expect(await store().grantAchievements(luna, [legend], new Date(noon))).toEqual(["ludoLegend"]);
+
+      const fromAchievement = { source: "achievement", gameId: null, againstHumans: null };
+      expect((await store().findLedger(luna)).slice(1)).toEqual([
+        { coins: 0, xp: 100, ...fromAchievement, achievementId: "firstWin", at: morning },
+        { coins: 50, xp: 500, ...fromAchievement, achievementId: "ludoLegend", at: noon },
+      ]);
+      expect(await store().findAchievements(luna)).toEqual([
+        { achievementId: "ludoLegend", at: noon },
+        { achievementId: "firstWin", at: morning },
+      ]);
+      expect(await store().findShownTitle(luna)).toBe("ludoLegend");
+    });
+
+    it("grants each once, leaving one already earned as it was", async () => {
+      const luna = await seenAccount();
+      await store().grantAchievements(luna, [firstWin], new Date(morning));
+
+      expect(await store().grantAchievements(luna, [firstWin, legend], new Date(noon))).toEqual(["ludoLegend"]);
+      expect(await store().findBalance(luna)).toEqual({ coins: 50, xp: 600 });
+    });
+
+    it("grants one only once when it's granted twice at the same moment", async () => {
+      const luna = await seenAccount();
+      const grant = () => store().grantAchievements(luna, [firstWin, legend], new Date(morning));
+
+      const granted = await Promise.all([grant(), grant()]);
+
+      expect(granted.flat().toSorted()).toEqual(["firstWin", "ludoLegend"]);
+      expect(await store().findBalance(luna)).toEqual({ coins: 50, xp: 600 });
+    });
+
+    it("keeps each Account's apart from the others'", async () => {
+      const [luna, ginny] = [await seenAccount(), await seenAccount()];
+      await store().grantAchievements(luna, [firstWin], new Date(morning));
+
+      expect(await store().findAchievements(ginny)).toEqual([]);
+      expect(await store().grantAchievements(ginny, [firstWin], new Date(morning))).toEqual(["firstWin"]);
+    });
+
+    it("never takes back a Title one gave", async () => {
+      const luna = await seenAccount();
+      await store().grantAchievements(luna, [legend], new Date(morning));
+
+      expect(await store().takeBackTitle(luna, "ludoLegend")).toBe(false);
+      expect(await store().findShownTitle(luna)).toBe("ludoLegend");
+    });
+
+    it("doesn't count the Coins of one towards the Coin cap", async () => {
+      const luna = await seenAccount();
+      await store().grantAchievements(luna, [legend], new Date(morning));
+      const game = { accountId: luna, gameId: randomUUID(), againstHumans: true, coins: 40, xp: 0, at: new Date(noon) };
+
+      expect(await store().payForGame(game, { coins: 50, since: new Date(dayStart) })).toMatchObject({
+        coins: 40,
+        coinCapLeft: 10,
+      });
     });
   });
 

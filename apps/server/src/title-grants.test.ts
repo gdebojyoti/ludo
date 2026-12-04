@@ -60,6 +60,17 @@ describe("giving a Title from the command line (ADR-0019)", () => {
     expect(await accounts.findShownTitle(luna)).toBeNull();
   });
 
+  it("refuses a Title an Achievement gives", async () => {
+    const luna = randomUUID();
+    const accounts = await storeWith(luna);
+
+    expect(await grantTitle(accounts, ["give", luna, "weeklyChampion"], now)).toEqual({
+      ok: false,
+      message: "Weekly Champion comes only from its Achievement, so it can't be given.",
+    });
+    expect(await accounts.findShownTitle(luna)).toBeNull();
+  });
+
   it("refuses to take back a Title the Account doesn't hold", async () => {
     const luna = randomUUID();
 

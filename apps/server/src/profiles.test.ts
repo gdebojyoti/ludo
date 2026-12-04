@@ -83,6 +83,7 @@ describe("a Player's Profile, opened from their Player in the viewer's Game", ()
         title: null,
         level: newLevel,
         stats: { classic: { ...none, played: 1 }, oneKillWin: { ...none, played: 2, won: 2 } },
+        achievements: [],
         record: { wins: 1, losses: 2 },
       },
     });
@@ -184,6 +185,7 @@ describe("an Account's own Profile", () => {
       profile: {
         title: null,
         stats: { classic: { ...none, played: 4, won: 2 }, oneKillWin: { ...none, played: 1, won: 1 } },
+        achievements: [],
         rivals: [
           { playerName: "Ginny Weasley", wins: 1, losses: 1 },
           { playerName: "Cho Chang", wins: 0, losses: 1 },

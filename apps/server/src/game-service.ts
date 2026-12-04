@@ -31,6 +31,7 @@ import {
 } from "@ludo/shared";
 
 import type { AccountStore } from "./account-store.js";
+import type { AchievementService } from "./achievements.js";
 import type { GameNotifier } from "./game-notifier.js";
 import {
   payoutFor,
@@ -61,11 +62,13 @@ export type Clock = () => Date;
 
 // Every random choice in a Game goes through `randomInt`, so tests can script them. A Game's ID isn't one: it plays no
 // part in the rules, and is never sent to a Player. Every time a Game is created or saved is read from `now`, so
-// tests can script those too. Each won Game pays the Accounts in it, into `accounts`, by `economy`.
+// tests can script those too. Each won Game pays the Accounts in it, into `accounts`, by `economy`, and grants them the
+// `achievements` they meet.
 export const createGameService = (
   store: GameStore,
   results: GameResultStore,
   accounts: AccountStore,
+  achievements: AchievementService,
   notifier: GameNotifier,
   randomInt: RandomInt = cryptoRandomInt,
   now: Clock = () => new Date(),
@@ -82,17 +85,16 @@ export const createGameService = (
    * Saves the Game as of `savedAt`, now unless it's given, and publishes it, with the Player who just Left it if
    * they're no longer in it. Published before the command returns, so each Player is sent the change before the reply
    * to their command. A Game saved as won has just ended, as nothing changes it after that, so it's saved with what each
-   * Player's Standing pays, its result is kept, and its Accounts paid.
+   * Player's Standing pays, its result is kept, its Accounts paid, and then granted the Achievements they meet. None of
+   * that is waited for: the commands run one at a time, so a slow database, such as Neon starting up again, would
+   * otherwise hold up every Game.
    */
   const save = async (game: Game, { leaverId, savedAt = timestamp() }: SaveOptions = {}): Promise<Game> => {
     const result = toGameResult(game, savedAt, economy);
     const saved = { ...(result ? withPayouts(game, result) : game), updatedAt: savedAt };
     await store.save(saved);
     notifier.publish(saved, leaverId);
-    if (result) {
-      keepResult(result);
-      payAccounts(saved, result);
-    }
+    if (result) settle(saved, result);
     return saved;
   };
 
@@ -112,24 +114,45 @@ export const createGameService = (
   };
 
   /**
-   * Keeps the result of a Game that has ended, without waiting for it: the commands run one at a time, so a slow
-   * database, such as Neon starting up again, would otherwise hold up every Game. A result that can't be kept is
-   * logged, and the Game is still won.
+   * Keeps the won Game's result and pays its Accounts, at the same time, then grants each Account on the result, those
+   * that Left included, the Achievements it meets (ADR-0019). Their conditions are worked out from the results kept, so
+   * a Game whose result wasn't grants none.
    */
-  const keepResult = (result: GameResult) => {
-    results.save(result).catch((error: unknown) => {
+  const settle = async (game: Game, result: EndedGameResult) => {
+    const [kept, paidGame] = await Promise.all([keepResult(result), payAccounts(game, result)]);
+    if (!kept) return;
+    const accountIds = result.players.flatMap(({ accountId }) => accountId ?? []);
+    const earned = await Promise.all(accountIds.map(async (accountId): Promise<[string, string[]]> => {
+      return [accountId, await achievements.grantAfterGame(accountId, new Date(result.endedAt))];
+    }));
+    await showAchievements(paidGame, new Map(earned)).catch((error: unknown) => {
       const reason = error instanceof Error ? error.message : String(error);
-      console.error(`The result of Game ${result.gameId} couldn't be kept:`, reason);
+      console.error(`The Achievements earned in Game ${game.id} couldn't be sent:`, reason);
     });
   };
 
   /**
-   * Pays each Account in the won Game what it earned (ADR-0012), then sends each of its Players still on the Game what
-   * their Account earned, without waiting, as for its result. Guests and AI Players earn nothing, and nor does a Player
-   * who Left. An Account has one Seat in a Game (see `joinGame` and `signIn`), so it's paid once. An Account that can't
-   * be paid is logged and told so, and the others are still paid.
+   * Keeps the result of a Game that has ended, and says whether it could. A result that can't be kept is logged, and the
+   * Game is still won.
    */
-  const payAccounts = (game: Game, result: EndedGameResult) => {
+  const keepResult = async (result: GameResult): Promise<boolean> => {
+    try {
+      await results.save(result);
+      return true;
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      console.error(`The result of Game ${result.gameId} couldn't be kept:`, reason);
+      return false;
+    }
+  };
+
+  /**
+   * Pays each Account in the won Game what it earned (ADR-0012), then sends each of its Players still on the Game what
+   * their Account earned, and returns the Game with that. Guests and AI Players earn nothing, and nor does a Player who
+   * Left. An Account has one Seat in a Game (see `joinGame` and `signIn`), so it's paid once. An Account that can't be
+   * paid is logged and told so, and the others are still paid.
+   */
+  const payAccounts = async (game: Game, result: EndedGameResult): Promise<Game> => {
     const payable = result.players.filter((player): player is PlayerResult & { accountId: string } => {
       return player.accountId !== null && !player.left;
     });
@@ -155,38 +178,64 @@ export const createGameService = (
       }
       return [accountId, { state: "failed" }];
     };
-    Promise.all(payable.map(pay))
-      .then((paid) => showEarnings(game, new Map(paid)))
-      .catch((error: unknown) => {
-        const reason = error instanceof Error ? error.message : String(error);
-        console.error(`What the Accounts in Game ${game.id} earned couldn't be sent:`, reason);
-      });
+    try {
+      return await showEarnings(game, new Map(await Promise.all(payable.map(pay))));
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      console.error(`What the Accounts in Game ${game.id} earned couldn't be sent:`, reason);
+      return game;
+    }
   };
 
   /**
    * Saves the won Game with what each Account in it earned, or that it couldn't be worked out, and sends it to every
-   * Player whose newest Game it still is, as each Account's is shown on its Seat. One who has since gone on to another
-   * Game isn't sent it, as it would take the place of that one. Each Account paid is sent its new balance first, even
-   * one whose Player has gone on, so every screen showing it has the Game's Coins and XP by the time the Game says
-   * what it earned.
+   * Player still on it, as each Account's is shown on its Seat. Each Account paid is sent its new balance first, even one
+   * whose Player has gone on, so every screen showing it has the Game's Coins and XP by the time the Game says what it
+   * earned. Returns the Game as it was saved.
    */
-  const showEarnings = oneAtATime(async (game: Game, paid: Map<string, WorkedOutEarnings>) => {
-    if (paid.size === 0) return;
+  const showEarnings = oneAtATime(async (game: Game, paid: Map<string, WorkedOutEarnings>): Promise<Game> => {
+    if (paid.size === 0) return game;
     const players = game.players.map((player) => {
       const earnings = player.accountId === null ? undefined : paid.get(player.accountId);
       return earnings ? { ...player, earnings } : player;
     });
-    const recipients: string[] = [];
-    for (const { playerId } of players) {
-      if ((await store.findLastGameByPlayer(playerId))?.id === game.id) recipients.push(playerId);
-    }
+    const recipients = await stillOn(game, players);
     const withEarnings = { ...game, players };
     await store.save(withEarnings);
     paid.forEach((earnings, accountId) => {
       if (earnings.state === "paid") notifier.publishBalance(accountId, earnings.balance);
     });
     if (recipients.length > 0) notifier.publish(withEarnings, undefined, recipients);
+    return withEarnings;
   });
+
+  /**
+   * Saves the won Game with the names of the Achievements each Account has earned since it ended, by Account ID, and sends
+   * it to the Player of each Account with any, if they're still on it. Nobody else sees them in it.
+   */
+  const showAchievements = oneAtATime(async (game: Game, earned: Map<string, string[]>) => {
+    const players = game.players.map((player) => {
+      return { ...player, achievements: earned.get(player.accountId ?? "") ?? [] };
+    });
+    const earners = players.filter((player) => player.achievements.length > 0);
+    if (earners.length === 0) return;
+    const recipients = await stillOn(game, earners);
+    const withAchievements = { ...game, players };
+    await store.save(withAchievements);
+    if (recipients.length > 0) notifier.publish(withAchievements, undefined, recipients);
+  });
+
+  /**
+   * The player IDs of those of these Players whose newest Game the won Game still is. One who has since gone on to another
+   * Game isn't sent it, as it would take the place of that one.
+   */
+  const stillOn = async (game: Game, players: GamePlayer[]): Promise<string[]> => {
+    const playerIds: string[] = [];
+    for (const { playerId } of players) {
+      if ((await store.findLastGameByPlayer(playerId))?.id === game.id) playerIds.push(playerId);
+    }
+    return playerIds;
+  };
 
   const newGameCode = async (): Promise<string> => {
     for (;;) {
@@ -521,7 +570,8 @@ const newPlayer = (
 ): GamePlayer => {
   const accountId = account?.accountId ?? null;
   const titleId = account?.titleId ?? null;
-  return { playerId, playerName: playerName.trim(), joinedVia, accountId, titleId, earnings: null, payout: null };
+  const notEnded = { earnings: null, payout: null, achievements: [] };
+  return { playerId, playerName: playerName.trim(), joinedVia, accountId, titleId, ...notEnded };
 };
 
 /** How long, in milliseconds, to wait before each try again of an Account's pay that failed. */

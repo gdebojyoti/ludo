@@ -1,5 +1,6 @@
-// Profiles: what Players can see of an Account, worked out from the results of the finished Games it played, its XP,
-// and, for its Rivals, their names in `accounts`. The weekly Leaderboard is worked out from the Accounts' ledgers.
+// Profiles: what Players can see of an Account, worked out from the results of the finished Games it played, its XP, its
+// Achievements, and, for its Rivals, their names in `accounts`. The weekly Leaderboard is worked out from the Accounts'
+// ledgers.
 import {
   levelOf,
   maxRivals,
@@ -12,6 +13,7 @@ import {
 } from "@ludo/shared";
 
 import type { AccountStore, LeaderboardPlace } from "./account-store.js";
+import type { AchievementService } from "./achievements.js";
 import type { Clock } from "./game-service.js";
 import type { GameResultStore } from "./game-results.js";
 import { playerNameFrom } from "./identity.js";
@@ -21,6 +23,7 @@ import type { FindAccountNames } from "./sessions.js";
 export const createProfiles = (
   results: GameResultStore,
   accounts: AccountStore,
+  achievements: AchievementService,
   findAccountNames: FindAccountNames,
   economy: EconomyConfig,
   now: Clock,
@@ -31,26 +34,30 @@ export const createProfiles = (
    */
   const profileOf = async (accountId: string, viewerAccountId: string | null): Promise<ProfileSnapshot> => {
     const against = viewerAccountId !== null && viewerAccountId !== accountId;
-    const [balance, titleId, stats, record] = await Promise.all([
+    const [balance, titleId, stats, earned, record] = await Promise.all([
       accounts.findBalance(accountId),
       accounts.findShownTitle(accountId),
       results.findStats(accountId),
+      achievements.namesOf(accountId),
       against ? results.findRecord(viewerAccountId, accountId) : null,
     ]);
-    return { title: titleName(titleId), level: levelOf(balance.xp, economy).level, stats, record };
+    const { level } = levelOf(balance.xp, economy);
+    return { title: titleName(titleId), level, stats, achievements: earned, record };
   };
 
   /** The Account's own Profile, with its Rivals, each by its Player name. */
   const ownProfile = async (accountId: string): Promise<OwnProfileSnapshot> => {
-    const [titleId, stats, rivals] = await Promise.all([
+    const [titleId, stats, earned, rivals] = await Promise.all([
       accounts.findShownTitle(accountId),
       results.findStats(accountId),
+      achievements.namesOf(accountId),
       results.findRivals(accountId, maxRivals),
     ]);
     const names = await findAccountNames(rivals.map((rival) => rival.accountId));
     return {
       title: titleName(titleId),
       stats,
+      achievements: earned,
       rivals: rivals.map(({ accountId: rivalId, wins, losses }) => {
         const name = names.get(rivalId);
         return { playerName: name === undefined ? null : playerNameFrom(name), wins, losses };

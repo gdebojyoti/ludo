@@ -209,6 +209,20 @@ describe.each([
       expect(await store().findRecord(luna, luna)).toEqual({ wins: 0, losses: 0 });
     });
 
+    it("finds every result it's on that counts, with all its Players, the first Game to end first", async () => {
+      const [luna, ginny] = [randomUUID(), randomUUID()];
+      const second = resultOf("2026-12-01T11:00:00.000Z", "oneKillWin", [[ginny, 1, 1, 0], [luna, 2, 0, 0]]);
+      const first = resultOf("2026-12-01T10:00:00.000Z", "classic", [[luna, 1, 3, 4], [null, 2, 1, 2], [ginny, 3, 0, 0]]);
+      const notCounted = resultOf("2026-12-01T12:00:00.000Z", "classic", [[luna, 1, 0, 4], [ginny, 2, 0, 0]]);
+      await store().save(second);
+      await store().save(first);
+      await store().save({ ...notCounted, counts: false });
+      await store().save(resultOf("2026-12-01T13:00:00.000Z", "classic", [[ginny, 1, 0, 4], [null, 2, 0, 0]]));
+
+      expect(await store().findResultsThatCount(luna)).toEqual([first, second]);
+      expect(await store().findResultsThatCount(randomUUID())).toEqual([]);
+    });
+
     it("leaves the results that don't count out of its stats, Rivals and records (ADR-0018)", async () => {
       const [luna, ginny, cho] = [randomUUID(), randomUUID(), randomUUID()];
       await store().save(resultOf("2026-12-01T10:00:00.000Z", "classic", [[luna, 1, 2, 4], [ginny, 2, 1, 0]]));

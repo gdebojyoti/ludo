@@ -185,6 +185,7 @@ describe("a Profile opened from the Leaderboard", () => {
           classic: { played: 1, won: 1, captures: 0, tokensHome: 0 },
           oneKillWin: { played: 0, won: 0, captures: 0, tokensHome: 0 },
         },
+        achievements: [],
         record: { wins: 0, losses: 1 },
       },
     });

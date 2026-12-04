@@ -39,6 +39,11 @@ export interface AccountCheck {
    * finished (see `HandshakeAuth`).
    */
   markSeen: (accountId: string, claimGame: boolean) => Promise<unknown>;
+  /**
+   * Grants the Account the Achievements it meets and hasn't earned yet (ADR-0019), before its Title and balance are read,
+   * as they may change both. It never fails: what couldn't be granted is the next time.
+   */
+  grantAchievements: (accountId: string) => Promise<unknown>;
   /** The Title the Account shows, or null if it holds none. */
   findShownTitle: (accountId: string) => Promise<TitleId | null>;
 }
@@ -46,7 +51,7 @@ export interface AccountCheck {
 /**
  * Issues a player ID to every browser that connects without one, and gives every socket its Player's ID as
  * `socket.data.playerId`, and the Account its browser is signed in to as `socket.data.account`, recording that Ludo has
- * seen it.
+ * seen it, and granting it the Achievements it meets.
  */
 export const identifyPlayers = (io: Server<any, any, any, PlayerData>, accountCheck: AccountCheck) => {
   // The browser only sends a new cookie back from its next request, so the connection opened by this
@@ -77,7 +82,7 @@ export const identifyPlayers = (io: Server<any, any, any, PlayerData>, accountCh
  */
 const findAccount = async (
   request: IncomingMessage,
-  { sessionCookieName, checkSession, markSeen, findShownTitle }: AccountCheck,
+  { sessionCookieName, checkSession, markSeen, grantAchievements, findShownTitle }: AccountCheck,
   claimGame: boolean,
 ): Promise<PlayerAccount | null> => {
   const token = sessionTokenIn(request.headers.cookie, sessionCookieName);
@@ -86,6 +91,7 @@ const findAccount = async (
     const sessionAccount = await checkSession(token);
     if (!sessionAccount) return null;
     await markSeen(sessionAccount.accountId, claimGame);
+    await grantAchievements(sessionAccount.accountId);
     return toPlayerAccount(sessionAccount, await shownTitleOf(sessionAccount.accountId, findShownTitle));
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);

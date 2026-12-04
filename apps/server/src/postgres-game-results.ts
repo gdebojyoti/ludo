@@ -114,6 +114,20 @@ export const createPostgresGameResultStore = (pool: pg.Pool): GameResultStore =>
       );
       return { wins: row?.wins ?? 0, losses: row?.losses ?? 0 };
     },
+    findResultsThatCount: async (accountId) => {
+      // A row for each Player, with their Game's columns on it, so each Game's rows come one after the other.
+      const { rows } = await pool.query<ResultRow & PlayerRow>(
+        `SELECT game_id, mode, turns_played, rounds, counts, ended_at,
+           seat, joined_via, account_id, standing, captures, tokens_home, has_left
+         FROM game_results JOIN game_result_players USING (game_id)
+         WHERE counts AND game_id IN (SELECT game_id FROM game_result_players WHERE account_id = $1)
+         ORDER BY ended_at, game_id, seat`,
+        [accountId],
+      );
+      return [...Map.groupBy(rows, (row) => row.game_id).values()].flatMap((players) => {
+        return players[0] ? fromRows(players[0], players) : [];
+      });
+    },
   };
 };
 

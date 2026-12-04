@@ -1,6 +1,7 @@
-import { Lock, Shirt } from "lucide-react";
+import { Shirt } from "lucide-react";
 import { economyConfig, levelOf, type OwnProfileSnapshot, type Prize } from "@ludo/shared";
 import avatarFrame from "../cosmetics/avatar frames/_test/backgrounds.gallery_mls_yellowframe.png";
+import AchievementList from "./AchievementList";
 import Avatar from "./Avatar";
 import { profileMessages } from "./messages";
 import PlayerTitle from "./PlayerTitle";
@@ -21,8 +22,8 @@ interface Props {
 }
 
 // What's on a signed-in Player's Profile, below its title: on the Profile tab on phones, and in the Profile dialog on
-// desktop. Their Player name, Title, Level, XP, stats and Rivals are real, and Sign out. The parts that don't exist yet
-// are made up when the placeholder is switched on (profilePlaceholder.ts), and left out otherwise.
+// desktop. Their Player name, Title, Level, XP, stats, Achievements and Rivals are real, and Sign out. The parts that
+// don't exist yet are made up when the placeholder is switched on (profilePlaceholder.ts), and left out otherwise.
 export default function AccountProfile({ playerName, balance, opened }: Props) {
   const profile = placeholderProfile;
   const progress = balance && levelOf(balance.xp, economyConfig);
@@ -93,10 +94,10 @@ export default function AccountProfile({ playerName, balance, opened }: Props) {
 }
 
 /**
- * The Profile's sections from the server: its stats and Rivals, with the made-up Achievements and Locker between and
- * after them, if the placeholder is switched on.
+ * The Profile's sections from the server: its stats, Achievements and Rivals, with the made-up Locker after them, if the
+ * placeholder is switched on.
  */
-const sections = ({ stats, rivals }: OwnProfileSnapshot) => {
+const sections = ({ stats, achievements, rivals }: OwnProfileSnapshot) => {
   const profile = placeholderProfile;
   return (
     <>
@@ -107,44 +108,7 @@ const sections = ({ stats, rivals }: OwnProfileSnapshot) => {
         <StatsByMode stats={stats} />
       </section>
 
-      {showPlaceholderProfile && (
-        <section className="flex flex-col gap-3">
-          <h2 className="m-0 text-xs font-bold tracking-[0.12em] text-ludo-on-page-muted uppercase">
-            {profileMessages.achievementsHeading(profile.achievementsEarned, profile.achievementsTotal)}
-          </h2>
-          <ul className="m-0 grid list-none grid-cols-4 gap-2 p-0">
-            {profile.achievements.map((achievement) => {
-              const { id, earned } = achievement;
-              return (
-                <li key={id} className="flex min-w-0 flex-col items-center gap-2 text-center">
-                  {achievement.earned
-                    ? (
-                        <span
-                          className="flex size-14 items-center justify-center rounded-full bg-ludo-accent-light
-                            text-ludo-ink"
-                        >
-                          <achievement.icon aria-hidden />
-                        </span>
-                      )
-                    : (
-                        <span
-                          className="flex size-14 items-center justify-center rounded-full border-2 border-dashed
-                          border-ludo-on-page/30 text-ludo-on-page/45"
-                          role="img"
-                          aria-label={profileMessages.notEarned}
-                        >
-                          <Lock aria-hidden />
-                        </span>
-                      )}
-                  <span className={`text-xs leading-[1.3] ${earned ? "" : "text-ludo-page-line"}`}>
-                    {profileMessages.placeholderAchievements[id]}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
+      <AchievementList achievements={achievements} />
 
       <section className="flex flex-col gap-2">
         <h2 className="m-0 text-xs font-bold tracking-[0.12em] text-ludo-on-page-muted uppercase">
