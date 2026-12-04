@@ -8,7 +8,7 @@ import LeaveButton from "./LeaveButton";
 import Notice from "./Notice";
 import PlayerCard from "./PlayerCard";
 import { track } from "./analytics";
-import { homeCountAt, playerCountAt, playerNameAt, seatAt } from "./boardView";
+import { homeCountAt, leavingEndsStreakAt, playerCountAt, playerNameAt, seatAt } from "./boardView";
 import { boardMessages, commonMessages, leaveMessages } from "./messages";
 import { faceEvery, prefersReducedMotion, tumbleFaces, tumbleForReducedMotion } from "./motion";
 import { useSettings } from "./settings";
@@ -336,7 +336,13 @@ export default function BoardScreen({
     <div className="flex flex-1 flex-col items-center gap-3.5 px-4 pt-3.5 pb-7 xl:@container xl:gap-0 xl:p-0">
       <Header
         subtitle={boardMessages.subtitle(mode, playerCount)}
-        action={<LeaveButton disabled={disabled} text={leaveMessages.inPlay(otherNames)} onLeave={onLeaveGame} />}
+        action={
+          <LeaveButton
+            disabled={disabled}
+            text={leaveMessages.inPlay(otherNames, leavingEndsStreakAt(board))}
+            onLeave={onLeaveGame}
+          />
+        }
       />
       <div
         className="contents xl:grid xl:w-full xl:flex-1 xl:content-start xl:items-start xl:justify-center xl:gap-14

@@ -32,7 +32,10 @@ export type AchievementCondition =
   | { type: "captures"; count: number }
   /** Bringing this many Tokens Home. */
   | { type: "tokensHome"; count: number }
-  /** Winning this many Games of the Game mode in a row: a Streak. Only a Game mode an Achievement names has Streaks. */
+  /**
+   * Winning this many Games of the Game mode in a row: a Streak, which Leaving any Game of it against humans ends, even one
+   * that doesn't count. Only a Game mode an Achievement names has Streaks.
+   */
   | { type: "streak"; mode: GameMode; count: number }
   /** Having this many Rivals. */
   | { type: "rivals"; count: number }

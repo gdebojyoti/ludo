@@ -263,13 +263,13 @@ export const leaveMessages = {
     stay: "Stay in the lobby",
     leave: "Leave lobby",
   } satisfies LeaveText,
-  inPlay: (otherNames: string[]): LeaveText => ({
+  inPlay: (otherNames: string[], endsStreak: boolean): LeaveText => ({
     label: "Leave the game",
     button: "Leave game",
     title: "Leave this game?",
     message: "You'll forfeit. Your tokens come off the board and your seat stays empty. " + (
       otherNames.length === 1 ? `${nameList(otherNames)} wins.` : `${nameList(otherNames)} keep playing.`
-    ),
+    ) + (endsStreak ? " If you're on a winning streak, it ends." : ""),
     stay: "Stay in the game",
     leave: "Leave and forfeit",
   }),

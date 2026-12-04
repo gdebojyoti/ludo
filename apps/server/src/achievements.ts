@@ -14,7 +14,14 @@ import {
 
 import { sum, type AccountStore } from "./account-store.js";
 import type { GameNotifier } from "./game-notifier.js";
-import { endedByForfeit, type GameResult, type GameResultStore, type PlayerResult } from "./game-results.js";
+import {
+  compare,
+  endedByForfeit,
+  type GameLeave,
+  type GameResult,
+  type GameResultStore,
+  type PlayerResult,
+} from "./game-results.js";
 import type { Clock } from "./game-service.js";
 
 export const createAchievements = (
@@ -35,12 +42,13 @@ export const createAchievements = (
     const at = now();
     // Adding up every past week's Leaderboard is only worth it for an Account that can still earn something by it.
     const needsWeeks = unearned.some(([, { condition }]) => condition.type === "toppedWeek");
-    const [counted, toppedAWeek] = await Promise.all([
+    const [counted, leaves, toppedAWeek] = await Promise.all([
       results.findResultsThatCount(accountId),
+      results.findLeaves(accountId),
       needsWeeks && accounts.hasToppedAWeek(accountId, weekStartedAt(at, economy.weeklyReset)),
     ]);
-    const history = historyOf(accountId, counted);
-    const met = unearned.filter(([, { condition }]) => isMet(condition, history, toppedAWeek));
+    const history = { games: gamesOf(accountId, counted), leaves, toppedAWeek };
+    const met = unearned.filter(([, { condition }]) => isMet(condition, history));
     if (met.length === 0) return false;
     const grants = met.map(([achievementId, { reward, title }]) => {
       return { achievementId, coins: reward.coins, xp: reward.xp, titleId: title ?? null };
@@ -118,8 +126,18 @@ interface PlayedGame {
   won: boolean;
 }
 
+/** What an Account has done, which every condition is worked out from. */
+interface History {
+  /** Every Game it played that counts, the first to end first. */
+  games: PlayedGame[];
+  /** Every time it Left a Game, whether or not the Game counts. */
+  leaves: GameLeave[];
+  /** Whether it has finished a week first on the Leaderboard, or tied first. */
+  toppedAWeek: boolean;
+}
+
 /** Each of these results, as the Account with this ID played it. */
-const historyOf = (accountId: string, results: GameResult[]): PlayedGame[] => {
+const gamesOf = (accountId: string, results: GameResult[]): PlayedGame[] => {
   return results.flatMap((result) => {
     const own = result.players.find((player) => player.accountId === accountId);
     if (!own) return [];
@@ -127,33 +145,30 @@ const historyOf = (accountId: string, results: GameResult[]): PlayedGame[] => {
   });
 };
 
-/**
- * Whether an Account meets the condition, from every Game it played that counts, the first to end first, and whether it
- * has topped a week's Leaderboard.
- */
-const isMet = (condition: AchievementCondition, history: PlayedGame[], toppedAWeek: boolean): boolean => {
-  const wins = history.filter(({ won }) => won);
+/** Whether an Account with this history meets the condition. */
+const isMet = (condition: AchievementCondition, { games, leaves, toppedAWeek }: History): boolean => {
+  const wins = games.filter(({ won }) => won);
   switch (condition.type) {
     case "wins":
       return wins.length >= condition.count;
     case "winInEach":
       return condition.modes.every((mode) => wins.some(({ result }) => result.mode === mode));
     case "finished":
-      return history.filter(({ own }) => !own.left).length >= condition.count;
+      return games.filter(({ own }) => !own.left).length >= condition.count;
     case "captures":
-      return sum(history.map(({ own }) => own.captures)) >= condition.count;
+      return sum(games.map(({ own }) => own.captures)) >= condition.count;
     case "tokensHome":
-      return sum(history.map(({ own }) => own.tokensHome)) >= condition.count;
+      return sum(games.map(({ own }) => own.tokensHome)) >= condition.count;
     case "streak":
-      return longestStreak(history, condition.mode) >= condition.count;
+      return longestStreak(games, leaves, condition.mode) >= condition.count;
     case "rivals":
-      return gamesWithEachRival(history).length >= condition.count;
+      return gamesWithEachRival(games).length >= condition.count;
     case "winsAgainstOneRival":
-      return gamesWithEachRival(wins).some((games) => games >= condition.count);
+      return gamesWithEachRival(wins).some((together) => together >= condition.count);
     case "toppedWeek":
       return toppedAWeek;
     case "oneGame":
-      return history.some((game) => isGameLike(condition, game));
+      return games.some((game) => isGameLike(condition, game));
   }
 };
 
@@ -174,11 +189,22 @@ const isGameLike = (condition: OneGameCondition, { result, own, opponents, won }
     (result.rounds ?? Infinity) <= maxRounds;
 };
 
-/** The longest Streak there has been in the Game mode: a win adds one, and a loss or Leaving ends it. */
-const longestStreak = (history: PlayedGame[], mode: GameMode): number => {
+/**
+ * The longest Streak there has been in the Game mode: a win adds one and a loss ends it, as the Game ends, and Leaving ends
+ * it there and then, whether or not the Game counts (ADR-0018). A Game Left with no Leave kept, as before they were, ends
+ * it as the Game ends.
+ */
+const longestStreak = (games: PlayedGame[], leaves: GameLeave[], mode: GameMode): number => {
+  const gamesLeft = new Set(leaves.map(({ gameId }) => gameId));
+  const outcomes = [
+    ...leaves.map((leave) => ({ mode: leave.mode, at: leave.leftAt, won: false })),
+    ...games
+      .filter(({ result }) => !gamesLeft.has(result.gameId))
+      .map(({ result, won }) => ({ mode: result.mode, at: result.endedAt, won })),
+  ];
   let streak = 0;
   let longest = 0;
-  for (const { won } of history.filter(({ result }) => result.mode === mode)) {
+  for (const { won } of outcomes.filter((outcome) => outcome.mode === mode).sort((one, other) => compare(one.at, other.at))) {
     streak = won ? streak + 1 : 0;
     longest = Math.max(longest, streak);
   }

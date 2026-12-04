@@ -116,6 +116,29 @@ describe.each([
     expect(await store().findResult(result.gameId)).toEqual(result);
   });
 
+  it("keeps a result with 0 Rounds, as when every other Player Left before the winner had a Turn", async () => {
+    const result = { ...aResult(), rounds: 0 };
+
+    await store().save(result);
+
+    expect(await store().findResult(result.gameId)).toEqual(result);
+  });
+
+  it("keeps each time an Account Left a Game, before the Game has a result, the first first", async () => {
+    const [luna, ginny] = [randomUUID(), randomUUID()];
+    const leave = (accountId: string, mode: GameResult["mode"], leftAt: string) => {
+      return { gameId: randomUUID(), accountId, mode, leftAt };
+    };
+    const second = leave(luna, "oneKillWin", "2026-12-01T11:00:00.000Z");
+    const first = leave(luna, "classic", "2026-12-01T10:00:00.000Z");
+    await store().saveLeave(second);
+    await store().saveLeave(first);
+    await store().saveLeave({ ...leave(ginny, "classic", "2026-12-01T10:30:00.000Z"), gameId: first.gameId });
+
+    expect(await store().findLeaves(luna)).toEqual([first, second]);
+    expect(await store().findLeaves(randomUUID())).toEqual([]);
+  });
+
   it("finds nothing for a Game it kept no result for", async () => {
     expect(await store().findResult(randomUUID())).toBeUndefined();
   });

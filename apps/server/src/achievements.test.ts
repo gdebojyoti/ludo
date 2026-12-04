@@ -216,6 +216,91 @@ describe("each Achievement in the list", () => {
   });
 });
 
+describe("a Streak", () => {
+  /** The Player Leaves a new 3-Player Classic Game at once, and the two Guests left in it play on. Returns their tabs. */
+  const leavesGamePlayedOn = async (player: Player): Promise<[Connection, Connection]> => {
+    const { host, gameCode } = await server.hostInLobby({ player });
+    const guests: [Connection, Connection] = [await server.playerInLobby(gameCode), await server.playerInLobby(gameCode)];
+    await host.startGame();
+    time += 1000;
+    await host.leaveGame();
+    return guests;
+  };
+
+  const wins = async (player: Player, count: number) => {
+    for (let game = 0; game < count; game++) await wonByForfeit(player, server.createPlayer());
+  };
+
+  it("ends the moment its Account Leaves, while the others play on", async () => {
+    const luna = signedIn("Luna Lovegood").player;
+    await wins(luna, 2);
+    await leavesGamePlayedOn(luna);
+    await wins(luna, 1);
+
+    expect(await achievementsOf(luna)).not.toContain("Hat-trick");
+  });
+
+  it("started after its Account Left isn't ended when the Game it Left is over", async () => {
+    const luna = signedIn("Luna Lovegood").player;
+    const [guest, otherGuest] = await leavesGamePlayedOn(luna);
+    await wins(luna, 2);
+    // Past the minimum Rounds, so the Game counts.
+    for (let round = 0; round < 2; round++) for (const tab of [guest, otherGuest]) await tab.roll();
+    time += 1000;
+    await otherGuest.leaveGame();
+    expect((await server.gameResults()).at(-1)).toMatchObject({ counts: true, players: [{}, {}, {}] });
+    await wins(luna, 1);
+
+    expect(await achievementsOf(luna)).toContain("Hat-trick");
+  });
+
+  it("ends for everyone who Leaves a Game that ends too early to count, but not for the Player left in it", async () => {
+    const [luna, ginny, cho] = [signedIn("Luna").player, signedIn("Ginny").player, signedIn("Cho").player];
+    for (const player of [luna, ginny, cho]) await wins(player, 2);
+    const { host, gameCode } = await server.hostInLobby({ player: luna });
+    const ginnyTab = await server.playerInLobby(gameCode, { player: ginny });
+    await server.playerInLobby(gameCode, { player: cho });
+    await host.startGame();
+    time += 1000;
+    await host.leaveGame();
+    await ginnyTab.leaveGame();
+    expect((await server.gameResults()).at(-1)).toMatchObject({ counts: false });
+    for (const player of [luna, ginny, cho]) await wins(player, 1);
+
+    expect(await achievementsOf(luna)).not.toContain("Hat-trick");
+    expect(await achievementsOf(ginny)).not.toContain("Hat-trick");
+    expect(await achievementsOf(cho)).toContain("Hat-trick");
+  });
+
+  it("isn't ended by Leaving a Game against only AI Players", async () => {
+    const luna = signedIn("Luna Lovegood").player;
+    await wins(luna, 2);
+    const { host, gameCode } = await server.hostInLobby({ player: luna });
+    await (await server.connectAi()).joinGame(gameCode);
+    await host.startGame();
+    time += 1000;
+    await host.leaveGame();
+    await wins(luna, 1);
+
+    expect(await achievementsOf(luna)).toContain("Hat-trick");
+  });
+
+  it("goes on when a Leave can't be kept, which is logged, and the Player still Leaves", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const gameResults = createMemoryGameResultStore();
+    const saveLeave = () => Promise.reject(new Error("Connection terminated unexpectedly"));
+    await restart({ gameResults: { ...gameResults, saveLeave } });
+    const luna = signedIn("Luna Lovegood");
+    await leavesGamePlayedOn(luna.player);
+
+    expect(logged).toHaveBeenCalledWith(
+      expect.stringContaining(`Account ${luna.accountId} Leaving Game`),
+      "Connection terminated unexpectedly",
+    );
+    await wins(luna.player, 1);
+  });
+});
+
 describe("Weekly Champion", () => {
   const champion = "Weekly Champion";
 

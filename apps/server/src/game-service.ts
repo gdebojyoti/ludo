@@ -34,6 +34,7 @@ import type { AccountStore } from "./account-store.js";
 import type { AchievementService } from "./achievements.js";
 import type { GameNotifier } from "./game-notifier.js";
 import {
+  isBetweenHumans,
   payoutFor,
   toGameResult,
   type EndedGameResult,
@@ -369,10 +370,27 @@ export const createGameService = (
     const game = await store.findActiveGameByPlayer(playerId);
     if (!game) return { ok: false, reason: "noActiveGame" };
     if (game.board) {
-      return { ok: true, game: await save(forfeited(game, game.board, playerId), { leaverId: playerId }) };
+      const left = await save(forfeited(game, game.board, playerId), { leaverId: playerId });
+      keepLeave(left, game.board, playerId);
+      return { ok: true, game: left };
     }
     return { ok: true, game: await leftLobby(game, playerId) };
   });
+
+  /**
+   * Keeps that the Player's Account Left the Game, which ends its Streak then (ADR-0018), without waiting, as for a
+   * Game's result. `board` is the Game's as they Left it. Leaving a Game against only AI Players ends no Streak. A Leave
+   * that can't be kept is logged, and ends the Streak when the Game does instead, if it counts.
+   */
+  const keepLeave = (game: Game, board: GameBoard, playerId: string) => {
+    const accountId = board.seats.find((seat) => seat.playerId === playerId)?.accountId;
+    if (!accountId || !isBetweenHumans(board.seats)) return;
+    const leave = { gameId: game.id, accountId, mode: game.mode, leftAt: game.updatedAt };
+    results.saveLeave(leave).catch((error: unknown) => {
+      const reason = error instanceof Error ? error.message : String(error);
+      console.error(`Account ${accountId} Leaving Game ${game.id} couldn't be kept:`, reason);
+    });
+  };
 
   /** Leave, only if the Player's active Game is in the Lobby. A Game in play is left as it is. */
   const leaveLobby = oneAtATime(async (playerId: string): Promise<CommandResult> => {
