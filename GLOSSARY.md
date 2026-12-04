@@ -45,7 +45,7 @@ A **Player** without an **Account**, recognised only by the browser they play in
 _Avoid_: anonymous player, unregistered user
 
 **Profile**:
-What other **Players** can see of an **Account**: its **Player name**, **Level**, equipped **Cosmetics** and stats.
+What other **Players** can see of an **Account**: its **Player name**, **Title**, **Level**, equipped **Cosmetics**, stats and **Achievements**.
 _Avoid_: account page, user page
 
 **Standing**:
@@ -53,7 +53,7 @@ A **Player**'s place at the end of a **Game**: the winner first, then the others
 _Avoid_: rank, position, placement
 
 **XP**:
-What an **Account** earns by finishing a **Game**, more for a higher **Standing**, and which raises its **Level**. It can't be bought.
+What an **Account** earns by finishing a **Game**, more for a higher **Standing**, or from an **Achievement**, and which raises its **Level**. It can't be bought.
 _Avoid_: experience, points
 
 **Level**:
@@ -71,6 +71,18 @@ _Avoid_: profile ID, user ID
 **Rival**:
 Another **Account** that an **Account** has finished a **Game** with, whose record against it they can both see: a win for each of those **Games** the **Account** won, and a loss for each the Rival won. A **Game** a third **Player** won is neither. **AI Players** and **Guests** are never Rivals.
 _Avoid_: friend (until there are friends), opponent
+
+**Achievement**:
+A goal an **Account** reaches by playing, such as winning five **Games** in a row, earned once and never taken away. It gives **XP**, and sometimes **Coins**, a **Cosmetic** or a **Title**.
+_Avoid_: trophy, badge, triumph
+
+**Title**:
+A name an **Account** holds and shows on its **Profile**, such as "Weekly Champion", from an **Achievement** or given by Ludo's owner. It can't be bought, and isn't a **Cosmetic**.
+_Avoid_: rank, badge, honorific
+
+**Streak**:
+An **Account**'s unbroken run of wins in one **Game mode**, ended by a loss or by **Leaving**.
+_Avoid_: win run, combo
 
 ### Store
 
@@ -217,6 +229,10 @@ _Avoid_: throw, dice value
 **Turn**:
 The part of a **Game** that belongs to one **Player**, which can include several **Rolls**.
 _Avoid_: go, chance
+
+**Round**:
+One **Turn** for each **Player** still in a **Game**.
+_Avoid_: lap (a **Token** going round the **Track**), cycle
 
 **Move**:
 One **Token** advancing by the number **Rolled**.
