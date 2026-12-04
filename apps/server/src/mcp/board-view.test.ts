@@ -18,6 +18,7 @@ const seatOf = (playerName: string | null, tokens: TokenPosition[]): SnapshotSea
     standing: null,
     earnings: null,
     title: null,
+    cosmetics: {},
   };
 };
 

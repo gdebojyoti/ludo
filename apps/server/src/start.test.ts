@@ -22,6 +22,7 @@ const seatInPlay = {
   signedIn: false,
   aiPlayer: false,
   title: null,
+  cosmetics: {},
   standing: null,
   earnings: null,
 };
@@ -40,8 +41,8 @@ describe("the Host starting the Game", () => {
 
     expect(reply).toEqual({ ok: true });
     const players = [
-      { playerName: "Luna Lovegood", isHost: true, away: false, signedIn: false, title: null },
-      { playerName: "Ginny Weasley", isHost: false, away: false, signedIn: false, title: null },
+      { playerName: "Luna Lovegood", isHost: true, away: false, signedIn: false, title: null, cosmetics: {} },
+      { playerName: "Ginny Weasley", isHost: false, away: false, signedIn: false, title: null, cosmetics: {} },
     ];
     const seats = [
       { ...seatInPlay, playerName: "Luna Lovegood", tokens: inYard },

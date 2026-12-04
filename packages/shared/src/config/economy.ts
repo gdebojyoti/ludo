@@ -44,4 +44,16 @@ export const economyConfig: EconomyConfig = {
   // Reaching Level L takes 100 × (L − 1) + 5 × (L − 1)² XP in all (ADR-0017): 105 XP from Level 1, then 10 more for
   // each Level after.
   levelCurve: { base: 100, growth: 5 },
+  // Placeholders until the Cosmetics research settles the catalogue (#63), with ids the real ones won't want. Those with
+  // no price can only be earned.
+  cosmetics: {
+    placeholderGlitter: { name: "Glitter", slot: "tokenFinish", price: 150 },
+    placeholderStripes: { name: "Stripes", slot: "tokenFinish", price: 100 },
+    placeholderOwl: { name: "Owl", slot: "avatar", price: 100 },
+    placeholderFox: { name: "Fox", slot: "avatar", price: 100 },
+    placeholderVines: { name: "Vines", slot: "profileFrame", price: 200 },
+    placeholderMidnight: { name: "Midnight", slot: "theme", price: 300 },
+    placeholderMarble: { name: "Marble", slot: "tokenFinish", price: null },
+    placeholderLaurels: { name: "Laurels", slot: "profileFrame", price: null },
+  },
 };

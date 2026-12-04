@@ -27,6 +27,9 @@ const postgresStore = async (): Promise<StoreUnderTest> => {
 
 const signUpBonus = { coins: 100, xp: 50 };
 
+/** What a ledger entry says of where it came from, for every way but its own. */
+const noSourceIds = { gameId: null, againstHumans: null, achievementId: null, cosmeticId: null };
+
 // One day the Coin cap counts, from 00:00 IST on 30 November, and times in it and before it.
 const dayStart = "2026-11-29T18:30:00.000Z";
 const yesterday = "2026-11-29T18:00:00.000Z";
@@ -91,7 +94,7 @@ describe.each([
       await markSeen(accountId);
 
       expect(await store().findLedger(accountId)).toEqual([
-        { coins: 100, xp: 50, source: "signUpBonus", gameId: null, againstHumans: null, achievementId: null, at: morning },
+        { coins: 100, xp: 50, source: "signUpBonus", ...noSourceIds, at: morning },
       ]);
       expect(await store().findBalance(accountId)).toEqual({ coins: 100, xp: 50 });
     });
@@ -121,8 +124,8 @@ describe.each([
       await store().payForGame({ ...game, gameId: other, againstHumans: false, coins: 0, xp: 30, at: new Date(noon) }, cap);
 
       expect(await store().findLedger(accountId)).toEqual([
-        { coins: 20, xp: 100, source: "game", gameId: one, againstHumans: true, achievementId: null, at: morning },
-        { coins: 0, xp: 30, source: "game", gameId: other, againstHumans: false, achievementId: null, at: noon },
+        { coins: 20, xp: 100, source: "game", ...noSourceIds, gameId: one, againstHumans: true, at: morning },
+        { coins: 0, xp: 30, source: "game", ...noSourceIds, gameId: other, againstHumans: false, at: noon },
       ]);
       expect(await store().findBalance(accountId)).toEqual({ coins: 20, xp: 130 });
     });
@@ -400,7 +403,7 @@ describe.each([
       expect(await store().grantAchievements(luna, [firstWin], new Date(morning))).toEqual(["firstWin"]);
       expect(await store().grantAchievements(luna, [legend], new Date(noon))).toEqual(["ludoLegend"]);
 
-      const fromAchievement = { source: "achievement", gameId: null, againstHumans: null };
+      const fromAchievement = { ...noSourceIds, source: "achievement" };
       expect((await store().findLedger(luna)).slice(1)).toEqual([
         { coins: 0, xp: 100, ...fromAchievement, achievementId: "firstWin", at: morning },
         { coins: 50, xp: 500, ...fromAchievement, achievementId: "ludoLegend", at: noon },
@@ -501,6 +504,89 @@ describe.each([
 
       expect(await store().findSettings(one)).toEqual({ diceOnLeft: true });
       expect(await store().findSettings(other)).toEqual({ diceOnLeft: false });
+    });
+  });
+
+  describe("Cosmetics", () => {
+    /** A new Account, seen, with 100 Coins and 50 XP. */
+    const seenAccount = async () => {
+      const accountId = randomUUID();
+      await store().markSeen(accountId, signUpBonus, new Date(morning));
+      return accountId;
+    };
+
+    const buy = (accountId: string, cosmeticId: string, price: number, at = morning) => {
+      return store().buyCosmetic(accountId, cosmeticId, price, new Date(at));
+    };
+
+    it("records what each cost, and that it was bought, the first bought found first", async () => {
+      const luna = await seenAccount();
+
+      expect(await buy(luna, "vines", 30, morning)).toEqual({ result: "bought", balance: { coins: 70, xp: 50 } });
+      expect(await buy(luna, "owl", 70, noon)).toEqual({ result: "bought", balance: { coins: 0, xp: 50 } });
+
+      const spent = { ...noSourceIds, xp: 0, source: "cosmetic" };
+      expect((await store().findLedger(luna)).slice(1)).toEqual([
+        { coins: -30, ...spent, cosmeticId: "vines", at: morning },
+        { coins: -70, ...spent, cosmeticId: "owl", at: noon },
+      ]);
+      expect(await store().findOwnedCosmetics(luna)).toEqual([
+        { cosmeticId: "vines", source: "bought", at: morning },
+        { cosmeticId: "owl", source: "bought", at: noon },
+      ]);
+      expect(await store().findOwnedCosmetics(await seenAccount())).toEqual([]);
+    });
+
+    it("sells an Account one only once, and only if it has the Coins", async () => {
+      const luna = await seenAccount();
+      await buy(luna, "owl", 60);
+
+      expect(await buy(luna, "owl", 10)).toEqual({ result: "alreadyOwned" });
+      expect(await buy(luna, "vines", 41)).toEqual({ result: "notEnoughCoins" });
+      expect(await store().findBalance(luna)).toEqual({ coins: 40, xp: 50 });
+      expect(await store().findOwnedCosmetics(luna)).toHaveLength(1);
+    });
+
+    it("never spends the same Coins twice, when two are bought at the same moment", async () => {
+      const luna = await seenAccount();
+
+      const purchases = await Promise.all([buy(luna, "owl", 60), buy(luna, "vines", 60)]);
+
+      expect(purchases.map(({ result }) => result).toSorted()).toEqual(["bought", "notEnoughCoins"]);
+      expect(await store().findBalance(luna)).toEqual({ coins: 40, xp: 50 });
+    });
+
+    it("leaves what's spent out of the Coins a day's cap counts", async () => {
+      const luna = await seenAccount();
+      await buy(luna, "owl", 60);
+
+      const pay = { accountId: luna, gameId: randomUUID(), againstHumans: true, coins: 20, xp: 0, at: new Date(noon) };
+      const earnings = await store().payForGame(pay, { coins: 50, since: new Date(dayStart) });
+
+      expect(earnings).toMatchObject({ coins: 20, coinCapLeft: 30, balance: { coins: 60 } });
+    });
+
+    it("keeps one equipped in each Slot, until it goes back to the default", async () => {
+      const [luna, ginny] = [await seenAccount(), await seenAccount()];
+      for (const cosmeticId of ["owl", "fox", "vines"]) await buy(luna, cosmeticId, 10);
+
+      expect(await store().equipCosmetic(luna, "avatar", "owl")).toEqual({ avatar: "owl" });
+      expect(await store().equipCosmetic(luna, "profileFrame", "vines"))
+        .toEqual({ avatar: "owl", profileFrame: "vines" });
+      expect(await store().equipCosmetic(luna, "avatar", "fox")).toEqual({ avatar: "fox", profileFrame: "vines" });
+      expect(await store().equipCosmetic(luna, "profileFrame", null)).toEqual({ avatar: "fox" });
+      expect(await store().findEquippedCosmetics(luna)).toEqual({ avatar: "fox" });
+      expect(await store().findEquippedCosmetics(ginny)).toEqual({});
+    });
+
+    it("doesn't equip one the Account doesn't own, leaving what it had", async () => {
+      const [luna, ginny] = [await seenAccount(), await seenAccount()];
+      await buy(luna, "owl", 10);
+      await buy(ginny, "fox", 10);
+      await store().equipCosmetic(luna, "avatar", "owl");
+
+      expect(await store().equipCosmetic(luna, "avatar", "fox")).toBeNull();
+      expect(await store().findEquippedCosmetics(luna)).toEqual({ avatar: "owl" });
     });
   });
 

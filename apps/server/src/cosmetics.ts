@@ -1,0 +1,107 @@
+// Cosmetics: what each Account owns and has equipped, bought with Coins from the economy config's catalogue.
+import {
+  slots,
+  type Acknowledgement,
+  type CosmeticConfig,
+  type EconomyConfig,
+  type EquippedCosmetics,
+  type LockerSnapshot,
+  type ShownCosmetics,
+  type Slot,
+} from "@ludo/shared";
+
+import type { AccountStore } from "./account-store.js";
+import type { GameNotifier } from "./game-notifier.js";
+import { createQueue, type Clock } from "./game-service.js";
+
+export const createCosmetics = (
+  accounts: AccountStore,
+  notifier: GameNotifier,
+  { cosmetics: catalogue }: EconomyConfig,
+  now: Clock,
+) => {
+  // What each Account that has connected has equipped, by Account ID, so a snapshot can be made without waiting for the
+  // database, and always has the latest.
+  const equippedBy = new Map<string, EquippedCosmetics>();
+
+  /** The Cosmetic with this id, or undefined if there's none, or it has been dropped from the catalogue. */
+  const findCosmetic = (cosmeticId: string): CosmeticConfig | undefined => {
+    return Object.hasOwn(catalogue, cosmeticId) ? catalogue[cosmeticId] : undefined;
+  };
+
+  /**
+   * Reads what the Account has equipped, as it connects. If it can't be read, such as while the database is down, that's
+   * logged, and the Account still plays, shown with what was last known, or none.
+   */
+  const load = async (accountId: string): Promise<void> => {
+    const known = equippedBy.get(accountId);
+    try {
+      const equipped = await accounts.findEquippedCosmetics(accountId);
+      // Left as it is if the Account equipped something meanwhile, which may be newer than what was read.
+      if (equippedBy.get(accountId) === known) equippedBy.set(accountId, equipped);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      console.error(`What Account ${accountId} has equipped couldn't be read:`, reason);
+    }
+  };
+
+  /** What's equipped, without any Cosmetic since dropped from the catalogue. */
+  const inCatalogue = (equipped: EquippedCosmetics): EquippedCosmetics => {
+    return Object.fromEntries(Object.entries(equipped).filter(([, cosmeticId]) => findCosmetic(cosmeticId)));
+  };
+
+  /** What every Player sees the Account has equipped: none for a Guest or an AI Player, who has no Account. */
+  const shownBy = (accountId: string | null): ShownCosmetics => {
+    if (accountId === null) return {};
+    const { theme: _, ...shown } = inCatalogue(equippedBy.get(accountId) ?? {});
+    return shown;
+  };
+
+  /** The Theme the Account has equipped, only for its own Player, or null for none. */
+  const themeOf = (accountId: string): string | null => {
+    return inCatalogue(equippedBy.get(accountId) ?? {}).theme ?? null;
+  };
+
+  /** The Cosmetics the Account owns, and has equipped. */
+  const lockerOf = async (accountId: string): Promise<LockerSnapshot> => {
+    const [cosmetics, equipped] = await Promise.all([
+      accounts.findOwnedCosmetics(accountId),
+      accounts.findEquippedCosmetics(accountId),
+    ]);
+    const cosmeticIds = cosmetics.map(({ cosmeticId }) => cosmeticId);
+    const ownedIn = (slot: Slot) => cosmeticIds.filter((cosmeticId) => findCosmetic(cosmeticId)?.slot === slot);
+    const owned = Object.fromEntries(slots.map((slot) => [slot, ownedIn(slot)])) as LockerSnapshot["owned"];
+    return { owned, equipped: inCatalogue(equipped) };
+  };
+
+  /** Buys the Cosmetic with the Account's Coins, and sends every tab signed in to the Account its new balance. */
+  const buy = async (accountId: string, cosmeticId: string): Promise<Acknowledgement> => {
+    const price = findCosmetic(cosmeticId)?.price ?? null;
+    if (price === null) return { ok: false, reason: "cosmeticNotForSale" };
+    const purchase = await accounts.buyCosmetic(accountId, cosmeticId, price, now());
+    if (purchase.result === "alreadyOwned") return { ok: false, reason: "cosmeticAlreadyOwned" };
+    if (purchase.result === "notEnoughCoins") return { ok: false, reason: "notEnoughCoins" };
+    notifier.publishBalance(accountId, purchase.balance);
+    return { ok: true };
+  };
+
+  /**
+   * Equips the Cosmetic in the Slot, or with null goes back to the Slot's default. Run one at a time, so of two at the same
+   * moment, the one shown is the one kept.
+   */
+  const equip = createQueue()(async (
+    accountId: string,
+    slot: Slot,
+    cosmeticId: string | null,
+  ): Promise<Acknowledgement> => {
+    if (cosmeticId !== null && findCosmetic(cosmeticId)?.slot !== slot) return { ok: false, reason: "cosmeticNotOwned" };
+    const equipped = await accounts.equipCosmetic(accountId, slot, cosmeticId);
+    if (!equipped) return { ok: false, reason: "cosmeticNotOwned" };
+    equippedBy.set(accountId, equipped);
+    return { ok: true };
+  });
+
+  return { load, shownBy, themeOf, lockerOf, buy, equip };
+};
+
+export type Cosmetics = ReturnType<typeof createCosmetics>;

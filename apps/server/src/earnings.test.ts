@@ -39,6 +39,7 @@ const economy: EconomyConfig = {
   leaderboardSize: 50,
   signUpBonus: { coins: 100, xp: 10 },
   claimExtra: { coins: 40, xp: 500 },
+  cosmetics: {},
   levelCurve: { base: 200, growth: 0 },
 };
 
@@ -145,10 +146,11 @@ const gamesSentTo = (tab: Connection) => {
   });
 };
 
+/** What a ledger entry says of where it came from, for every way but its own. */
+const noSourceIds = { gameId: null, againstHumans: null, achievementId: null, cosmeticId: null };
+
 /** The Sign-up bonus, from the tests' economy, as the ledger records it, in the morning. */
-const signUpBonusOnly = {
-  coins: 100, xp: 10, source: "signUpBonus", gameId: null, againstHumans: null, achievementId: null, at: morning,
-};
+const signUpBonusOnly = { coins: 100, xp: 10, source: "signUpBonus", ...noSourceIds, at: morning };
 
 /** Every state of the earnings in every Game sent to the tab, read or not, null for none. */
 const earningsStatesSentTo = (tab: Connection) => {
@@ -310,7 +312,7 @@ describe("the ledger", () => {
     const [result] = await server.gameResults();
     expect(await server.ledger(luna.accountId)).toEqual([
       signUpBonusOnly,
-      { coins: 20, xp: 100, source: "game", gameId: result?.gameId, againstHumans: true, achievementId: null, at: morning },
+      { coins: 20, xp: 100, source: "game", ...noSourceIds, gameId: result?.gameId, againstHumans: true, at: morning },
     ]);
   });
 });
@@ -356,9 +358,7 @@ describe("a claim, by a Guest creating an Account on a won Game's Result screen"
     return { neville, accountId, result };
   };
 
-  const signUpBonusAndExtra = {
-    coins: 140, xp: 510, source: "signUpBonus", gameId: null, againstHumans: null, achievementId: null, at: morning,
-  };
+  const signUpBonusAndExtra = { coins: 140, xp: 510, source: "signUpBonus", ...noSourceIds, at: morning };
 
   it("gives an Account new to Ludo the Sign-up bonus and the extra, once, recorded as the Sign-up bonus", async () => {
     const { neville, accountId } = await guestSignsInAfterAWonGame();
@@ -640,7 +640,7 @@ describe("an Account's balance", () => {
 
     const tab = await luna.player.connect();
 
-    expect(await tab.nextAccount()).toEqual({ playerName: "Luna Lovegood", settings: {} });
+    expect(await tab.nextAccount()).toEqual({ playerName: "Luna Lovegood", settings: {}, equippedTheme: null });
     expect(await tab.nextBalance()).toBeNull();
     expect(await tab.nextMessage()).toEqual({ event: "noActiveGame" });
     expect(logged).toHaveBeenCalledWith(

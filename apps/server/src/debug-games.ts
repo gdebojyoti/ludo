@@ -5,15 +5,15 @@ import type { GameMode, GameState, Move, Roll, Seat, SnapshotPlayer, SnapshotSea
 
 import type { GameService } from "./game-service.js";
 import type { Game, GameBoard, JoinedVia } from "./game-store.js";
-import { toSnapshotPlayer, toSnapshotSeats, type IsAway } from "./snapshot.js";
+import { toSnapshotPlayer, toSnapshotSeats, type PlayersNow } from "./snapshot.js";
 
 /** How many Games the list shows at most. */
 const maxGamesListed = 100;
 
-export const handleDebugGames = (app: Express, gameService: GameService, isAway: IsAway) => {
+export const handleDebugGames = (app: Express, gameService: GameService, playersNow: PlayersNow) => {
   app.get("/debug/games", async (_req, res) => {
     const { total, games } = await gameService.findNewestGames(maxGamesListed);
-    const list: DebugGames = { total, games: games.map((game) => toDebugGame(game, isAway)) };
+    const list: DebugGames = { total, games: games.map((game) => toDebugGame(game, playersNow)) };
     res.json(list);
   });
 };
@@ -57,7 +57,7 @@ export interface DebugGame {
   board: DebugBoard | null;
 }
 
-const toDebugGame = (game: Game, isAway: IsAway): DebugGame => {
+const toDebugGame = (game: Game, playersNow: PlayersNow): DebugGame => {
   return {
     id: game.id,
     mode: game.mode,
@@ -68,21 +68,21 @@ const toDebugGame = (game: Game, isAway: IsAway): DebugGame => {
     players: game.players.map((player) => ({
       label: labelOf(player.playerId),
       joinedVia: player.joinedVia,
-      ...toSnapshotPlayer(game, player, isAway),
+      ...toSnapshotPlayer(game, player, playersNow),
     })),
     // Last, as it's the longest, and the rest is easier to read above it.
-    board: game.board && toDebugBoard(game, game.board, isAway),
+    board: game.board && toDebugBoard(game, game.board, playersNow),
   };
 };
 
-const toDebugBoard = (game: Game, board: GameBoard, isAway: IsAway): DebugBoard => {
+const toDebugBoard = (game: Game, board: GameBoard, playersNow: PlayersNow): DebugBoard => {
   return {
     turn: board.turn,
     rolled: board.rolled,
     lastRoll: board.lastRoll,
     lastMove: board.lastMove,
     winner: board.winner,
-    seats: toSnapshotSeats(game, board, isAway).map((snapshotSeat, index) => {
+    seats: toSnapshotSeats(game, board, playersNow).map((snapshotSeat, index) => {
       const { playerId = null, joinedVia = null } = board.seats[index] ?? {};
       return { label: playerId === null ? null : labelOf(playerId), joinedVia, ...snapshotSeat };
     }),

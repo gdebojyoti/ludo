@@ -527,6 +527,11 @@ export const createGameService = (
     use(await store.findActiveGameByPlayer(playerId));
   });
 
+  /** Hands `use` each active Game the Account is in, as `withActiveGame` does a Player's. */
+  const withActiveGamesOfAccount = oneAtATime(async (accountId: string, use: (game: Game) => void) => {
+    (await store.findActiveGamesByAccount(accountId)).forEach((game) => use(game));
+  });
+
   /**
    * The newest Game the Player is still in, even if it has ended, or undefined if there is none. A Player who Leaves
    * is taken out of the Game, so this may then be an older one. It runs in turn with the commands, so it's never read
@@ -561,6 +566,7 @@ export const createGameService = (
     move,
     signIn,
     withActiveGame,
+    withActiveGamesOfAccount,
     findLastGame,
     withLastGame,
     findNewestGames,

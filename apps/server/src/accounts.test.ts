@@ -48,7 +48,7 @@ describe("a browser signed in through accounts", () => {
 
     const tab = await player.connect();
 
-    expect(await tab.nextAccount()).toEqual({ playerName: "Luna Lovegood", settings: {} });
+    expect(await tab.nextAccount()).toEqual({ playerName: "Luna Lovegood", settings: {}, equippedTheme: null });
     expect(await tab.nextMessage()).toEqual({ event: "noActiveGame" });
   });
 
@@ -345,7 +345,7 @@ describe("an Account's settings", () => {
     expect(await tab.changeSettings({ theme: "heritage", autoplay: true })).toEqual({ ok: true });
     expect(await otherBrowser.changeSettings({ autoplay: false })).toEqual({ ok: true });
 
-    const latest = { playerName: "Luna Lovegood", settings: { theme: "heritage", autoplay: false } };
+    const latest = { playerName: "Luna Lovegood", settings: { theme: "heritage", autoplay: false }, equippedTheme: null };
     for (const connection of [tab, otherTab, otherBrowser]) {
       expect(await connection.nextAccount()).toEqual({ ...latest, settings: { theme: "heritage", autoplay: true } });
       expect(await connection.nextAccount()).toEqual(latest);
@@ -361,7 +361,8 @@ describe("an Account's settings", () => {
 
     const laterTab = await later.connect();
 
-    expect(await laterTab.nextAccount()).toEqual({ playerName: "Luna Lovegood", settings: { diceOnLeft: true } });
+    expect(await laterTab.nextAccount())
+      .toEqual({ playerName: "Luna Lovegood", settings: { diceOnLeft: true }, equippedTheme: null });
   });
 
   it("aren't sent to anyone signed in to another Account, or to a Guest", async () => {
@@ -375,8 +376,8 @@ describe("an Account's settings", () => {
     await ginnyTab.changeSettings({ diceOnLeft: true });
 
     expect(accountsSent(ginnyTab)).toEqual([
-      JSON.stringify(["account", { playerName: "Ginny Weasley", settings: {} }]),
-      JSON.stringify(["account", { playerName: "Ginny Weasley", settings: { diceOnLeft: true } }]),
+      JSON.stringify(["account", { playerName: "Ginny Weasley", settings: {}, equippedTheme: null }]),
+      JSON.stringify(["account", { playerName: "Ginny Weasley", settings: { diceOnLeft: true }, equippedTheme: null }]),
     ]);
     expect(accountsSent(guestTab)).toEqual([JSON.stringify(["account", null])]);
   });
@@ -396,7 +397,8 @@ describe("an Account's settings", () => {
       expect(await tab.changeSettings(changed as never)).toEqual({ ok: false, reason: "invalidSettings" });
     }
     await tab.changeSettings({ diceOnLeft: true, colour: "red" } as never);
-    expect(await tab.nextAccount()).toEqual({ playerName: "Luna Lovegood", settings: { diceOnLeft: true } });
+    expect(await tab.nextAccount())
+      .toEqual({ playerName: "Luna Lovegood", settings: { diceOnLeft: true }, equippedTheme: null });
   });
 });
 
@@ -444,7 +446,7 @@ describe("an Account's Player name", () => {
     const { player } = signedIn("   ");
     const tab = await player.connect();
 
-    expect(await tab.nextAccount()).toEqual({ playerName: null, settings: {} });
+    expect(await tab.nextAccount()).toEqual({ playerName: null, settings: {}, equippedTheme: null });
     await tab.nextMessage();
     expect(await tab.createGame("Neville Longbottom")).toMatchObject({
       game: { players: [{ playerName: "Neville Longbottom" }] },

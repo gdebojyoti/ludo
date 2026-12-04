@@ -1,6 +1,6 @@
-// What Ludo keeps of each Account it has seen: that it has seen it, its settings, and its ledger of Coins and XP. The
-// Account itself belongs to `accounts` (ADR-0014), and Ludo knows it by its ID. Like the result store, it's an interface,
-// with an in-memory version for the server tests, so they don't need a database.
+// What Ludo keeps of each Account it has seen: that it has seen it, its settings, its ledger of Coins and XP, its Titles
+// and its Cosmetics. The Account itself belongs to `accounts` (ADR-0014), and Ludo knows it by its ID. Like the result
+// store, it's an interface, with an in-memory version for the server tests, so they don't need a database.
 import { randomUUID } from "node:crypto";
 
 import {
@@ -8,8 +8,10 @@ import {
   weekLength,
   type AchievementId,
   type Earnings,
+  type EquippedCosmetics,
   type Prize,
   type Settings,
+  type Slot,
   type TitleId,
 } from "@ludo/shared";
 
@@ -22,13 +24,15 @@ import { compare } from "./game-results.js";
 export interface LedgerEntry {
   coins: number;
   xp: number;
-  source: "signUpBonus" | "game" | "achievement";
+  source: "signUpBonus" | "game" | "achievement" | "cosmetic";
   /** The ID of the Game it was earned in; null for anything but a Game. */
   gameId: string | null;
   /** Whether that Game was against humans; null for anything but a Game. */
   againstHumans: boolean | null;
   /** The id of the Achievement it was earned by; null for anything but an Achievement. */
   achievementId: string | null;
+  /** The id of the Cosmetic it paid for, its Coins below zero; null for anything but a Cosmetic. */
+  cosmeticId: string | null;
   /** When it was recorded, as an ISO 8601 time. */
   at: string;
 }
@@ -56,6 +60,22 @@ export interface EarnedAchievement {
   /** When it was granted, as an ISO 8601 time. */
   at: string;
 }
+
+/** A Cosmetic an Account owns. */
+export interface OwnedCosmetic {
+  /** Its id in the config, or the one it had there before it was dropped. */
+  cosmeticId: string;
+  /** How it came: bought with Coins. */
+  source: "bought";
+  /** When it came, as an ISO 8601 time. */
+  at: string;
+}
+
+/** What buying a Cosmetic did: bought it, with the Account's balance after, or why not. */
+export type BuyCosmeticResult =
+  | { result: "bought"; balance: Prize }
+  | { result: "alreadyOwned" }
+  | { result: "notEnoughCoins" };
 
 /** What an Account earned from a Game, without its balance once paid, which the store reads as it pays. */
 export type EarningsBeforeBalance = Omit<Earnings, "balance">;
@@ -143,6 +163,20 @@ export interface AccountStore {
    * back.
    */
   takeBackTitle: (accountId: string, titleId: TitleId) => Promise<boolean>;
+  /**
+   * Takes the Cosmetic's price off the Account's Coins and gives it the Cosmetic, as bought, unless it already owns it or
+   * has too few Coins. Of two at the same moment, the second sees what the first left.
+   */
+  buyCosmetic: (accountId: string, cosmeticId: string, price: number, at: Date) => Promise<BuyCosmeticResult>;
+  /** The Cosmetics the Account owns, the first it got first, with those since dropped from the config among them. */
+  findOwnedCosmetics: (accountId: string) => Promise<OwnedCosmetic[]>;
+  /** The Cosmetic the Account has equipped in each Slot, by its id. A Slot left at its default is left out. */
+  findEquippedCosmetics: (accountId: string) => Promise<EquippedCosmetics>;
+  /**
+   * Equips the Cosmetic in the Slot, in place of any other, or with null goes back to the Slot's default, and returns all
+   * the Account has equipped. Null if the Account doesn't own the Cosmetic, which changes nothing.
+   */
+  equipCosmetic: (accountId: string, slot: Slot, cosmeticId: string | null) => Promise<EquippedCosmetics | null>;
 }
 
 /** What giving a Title did: gave it, or why not. */
@@ -168,16 +202,20 @@ export const createMemoryAccountStore = (): MemoryAccountStore => {
   const settings = new Map<string, Partial<Settings>>();
   const ledger: Array<LedgerEntry & { accountId: string }> = [];
   let titles: HeldTitle[] = [];
+  const cosmetics: Array<OwnedCosmetic & { accountId: string }> = [];
+  const equipped = new Map<string, EquippedCosmetics>();
 
   const entriesOf = (accountId: string) => ledger.filter((entry) => entry.accountId === accountId);
+  const owns = (accountId: string, cosmeticId: string) => {
+    return cosmetics.some((cosmetic) => cosmetic.accountId === accountId && cosmetic.cosmeticId === cosmeticId);
+  };
 
   return {
     markSeen: async (accountId, signUpBonus, at) => {
       if (seen.has(accountId)) return false;
       seen.set(accountId, randomUUID());
       const { coins, xp } = signUpBonus;
-      const bonus = { coins, xp, gameId: null, againstHumans: null, achievementId: null, at: at.toISOString() };
-      ledger.push({ accountId, source: "signUpBonus", ...bonus });
+      ledger.push({ accountId, coins, xp, source: "signUpBonus", ...noSourceIds, at: at.toISOString() });
       return true;
     },
     findSettings: async (accountId) => ({ ...settings.get(accountId) }),
@@ -194,7 +232,7 @@ export const createMemoryAccountStore = (): MemoryAccountStore => {
       const earnings = capped(pay, earnedToday, cap.coins);
       if (earnings.coins > 0 || earnings.xp > 0) {
         const { coins, xp } = earnings;
-        const game = { gameId, againstHumans, achievementId: null, at: at.toISOString() };
+        const game = { ...noSourceIds, gameId, againstHumans, at: at.toISOString() };
         ledger.push({ accountId, coins, xp, source: "game", ...game });
       }
       return { ...earnings, balance: balanceOf(entriesOf(accountId)) };
@@ -203,7 +241,7 @@ export const createMemoryAccountStore = (): MemoryAccountStore => {
       const earned = achievementsIn(entriesOf(accountId)).map(({ achievementId }) => achievementId);
       const granted = grants.filter(({ achievementId }) => !earned.includes(achievementId));
       for (const { achievementId, coins, xp, titleId } of granted) {
-        const achievement = { gameId: null, againstHumans: null, achievementId, at: at.toISOString() };
+        const achievement = { ...noSourceIds, achievementId, at: at.toISOString() };
         ledger.push({ accountId, coins, xp, source: "achievement", ...achievement });
         if (titleId !== null) titles.push({ accountId, titleId, achievementId, at });
       }
@@ -273,9 +311,35 @@ export const createMemoryAccountStore = (): MemoryAccountStore => {
       });
       return titles.length < before;
     },
+    buyCosmetic: async (accountId, cosmeticId, price, at) => {
+      if (owns(accountId, cosmeticId)) return { result: "alreadyOwned" };
+      if (balanceOf(entriesOf(accountId)).coins < price) return { result: "notEnoughCoins" };
+      const paidFor = { ...noSourceIds, cosmeticId, at: at.toISOString() };
+      ledger.push({ accountId, coins: -price, xp: 0, source: "cosmetic", ...paidFor });
+      cosmetics.push({ accountId, cosmeticId, source: "bought", at: at.toISOString() });
+      return { result: "bought", balance: balanceOf(entriesOf(accountId)) };
+    },
+    findOwnedCosmetics: async (accountId) => {
+      return cosmetics
+        .filter((cosmetic) => cosmetic.accountId === accountId)
+        .map(({ accountId: _, ...cosmetic }) => cosmetic)
+        // As Postgres orders them.
+        .sort((one, other) => compare(one.at, other.at) || compare(one.cosmeticId, other.cosmeticId));
+    },
+    findEquippedCosmetics: async (accountId) => ({ ...equipped.get(accountId) }),
+    equipCosmetic: async (accountId, slot, cosmeticId) => {
+      const { [slot]: _, ...others } = equipped.get(accountId) ?? {};
+      if (cosmeticId !== null && !owns(accountId, cosmeticId)) return null;
+      const changed = cosmeticId === null ? others : { ...others, [slot]: cosmeticId };
+      equipped.set(accountId, changed);
+      return { ...changed };
+    },
     seenAccounts: () => [...seen.keys()],
   };
 };
+
+/** A ledger entry's ids of where it came from, all empty, for its own source to fill in. */
+const noSourceIds = { gameId: null, againstHumans: null, achievementId: null, cosmeticId: null };
 
 /**
  * Whether the Leaderboard counts the ledger entry: XP from a Game against humans. A Game that paid only Coins isn't

@@ -362,6 +362,7 @@ describe("an Achievement (ADR-0019)", () => {
       gameId: null,
       againstHumans: null,
       achievementId: "firstWin",
+      cosmeticId: null,
       at: new Date(time).toISOString(),
     }]);
     expect(await achievementsOf(luna.player)).toEqual(["First Win"]);

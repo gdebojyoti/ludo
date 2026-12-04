@@ -1,5 +1,6 @@
 // The Socket.IO event contract between the web app and the server.
 // Both sides type their sockets with these, so a change here is checked on both.
+import type { EquippedCosmetics, ShownCosmetics, Slot } from "./cosmetics.js";
 import type { PayoutReason, Prize } from "./economy.js";
 import type { GameMode, Seat, SeatToken, TokenPosition } from "./rules.js";
 import type { Settings } from "./settings.js";
@@ -20,6 +21,11 @@ export interface AccountSnapshot {
    * out, so the browser keeps its own.
    */
   settings: Partial<Settings>;
+  /**
+   * The id of the Theme Cosmetic the Account has equipped, shown in place of the settings' theme; null for none. Only ever
+   * sent to the Account's own tabs.
+   */
+  equippedTheme: string | null;
 }
 
 /**
@@ -194,6 +200,8 @@ export interface SnapshotPlayer {
    * for a Guest, an AI Player, or an Account with no Title.
    */
   title: string | null;
+  /** The Cosmetics their Account has equipped, as it has them now; none for a Guest or an AI Player. */
+  cosmetics: ShownCosmetics;
 }
 
 /** One of the Seats at the Board, as every Player sees it. */
@@ -216,6 +224,11 @@ export interface SnapshotSeat {
    * null for a Guest, an AI Player, an Account with no Title, or an empty Seat.
    */
   title: string | null;
+  /**
+   * The Cosmetics the Seat's Player's Account has equipped, as it has them now, even if they Left it; none for a Guest, an
+   * AI Player, or an empty Seat. The Token finish is drawn over the colour each viewer's screen gives the Seat (ADR-0011).
+   */
+  cosmetics: ShownCosmetics;
   /** Where each of the Seat's Tokens is. An empty Seat has none. */
   tokens: TokenPosition[];
   /**
@@ -319,6 +332,13 @@ export interface LeaderboardSnapshot {
   own: LeaderboardEntry | null;
 }
 
+/** The Cosmetics the viewer's own Account owns, and has equipped, each by its id in the economy config. */
+export interface LockerSnapshot {
+  /** Those it owns, by Slot, the first it got first. */
+  owned: Record<Slot, string[]>;
+  equipped: EquippedCosmetics;
+}
+
 /** The most Rivals an Account's own Profile lists. */
 export const maxRivals = 10;
 
@@ -330,6 +350,9 @@ export type RejectionReason =
   | "accountAlreadyInGame"
   | "alreadyInActiveGame"
   | "alreadyRolled"
+  | "cosmeticAlreadyOwned"
+  | "cosmeticNotForSale"
+  | "cosmeticNotOwned"
   | "gameCodeNotFound"
   | "gameNotInLobby"
   | "gameNotInPlay"
@@ -337,8 +360,10 @@ export type RejectionReason =
   | "invalidGameMode"
   | "invalidPlayerName"
   | "invalidSettings"
+  | "invalidSlot"
   | "noActiveGame"
   | "noProfile"
+  | "notEnoughCoins"
   | "notEnoughPlayers"
   | "notHost"
   | "notRolled"
@@ -407,9 +432,9 @@ export interface ClientToServerEvents {
   move: (token: number, ack: (reply: Acknowledgement) => void) => void;
   /**
    * Keeps a change to some of the settings of the Account the browser is signed in to, the others as they were, and
-   * sends the Account, with its settings, to every tab signed in to it, on every browser, this one included. Refused if
-   * the browser isn't signed in, or the change isn't an object or gives a setting a value it can't have. Anything else
-   * in it is left out.
+   * sends the Account, with its settings, to every tab signed in to it, on every browser, this one included. Choosing a
+   * theme takes off the Account's equipped Theme, if it has one. Refused if the browser isn't signed in, or the change
+   * isn't an object or gives a setting a value it can't have. Anything else in it is left out.
    */
   changeSettings: (changed: Partial<Settings>, ack: (reply: Acknowledgement) => void) => void;
   /**
@@ -426,6 +451,21 @@ export interface ClientToServerEvents {
   ownProfile: (ack: (reply: Acknowledgement<{ profile: OwnProfileSnapshot }>) => void) => void;
   /** This week's Leaderboard, with the viewer's own place, which any Player can see, a Guest too. */
   leaderboard: (ack: (reply: Acknowledgement<{ leaderboard: LeaderboardSnapshot }>) => void) => void;
+  /** The viewer's own Locker. Refused if the browser isn't signed in. */
+  locker: (ack: (reply: Acknowledgement<{ locker: LockerSnapshot }>) => void) => void;
+  /**
+   * Buys the Cosmetic with this id with the Account's Coins, and puts it in its Locker, not yet equipped. The Account's
+   * new balance is sent to every tab signed in to it. Refused if the browser isn't signed in, the Cosmetic isn't for
+   * sale, or the Account already owns it or can't afford it.
+   */
+  buyCosmetic: (cosmeticId: string, ack: (reply: Acknowledgement) => void) => void;
+  /**
+   * Equips the Cosmetic with this id in its Slot, in place of any other, or with null goes back to the Slot's default.
+   * Everyone in an active Game with the Account is sent it again, or for a Theme, every tab signed in to the Account is
+   * sent the Account. Refused if the browser isn't signed in, there's no such Slot, or the Account owns no such Cosmetic
+   * for it.
+   */
+  equipCosmetic: (slot: Slot, cosmeticId: string | null, ack: (reply: Acknowledgement) => void) => void;
 }
 
 /** Events the server sends to the web app. */
@@ -443,14 +483,14 @@ export interface ServerToClientEvents {
   noActiveGame: () => void;
   /**
    * The Account the browser is signed in to, or null for a Guest, sent as soon as the tab connects, before its Game, and
-   * again whenever the Account's settings change, on any browser.
+   * again whenever the Account's settings or its Theme change, on any browser.
    */
   account: (account: AccountSnapshot | null) => void;
   /**
    * The Coin balance of the Account the browser is signed in to, and all the XP it has, sent as soon as the tab
    * connects, after the Account and before its Game, and to every tab signed in to it, on every browser, whenever a Game
-   * pays it or it earns an Achievement, before the Game that says what it earned. Null if they can't be read, such as
-   * while the database is down. Never sent to a Guest.
+   * pays it or it earns an Achievement, before the Game that says what it earned, and whenever it buys a Cosmetic. Null
+   * if they can't be read, such as while the database is down. Never sent to a Guest.
    */
   balance: (balance: Prize | null) => void;
 }

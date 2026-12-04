@@ -17,12 +17,14 @@ import {
   type GameSnapshot,
   type HandshakeAuth,
   type LeaderboardSnapshot,
+  type LockerSnapshot,
   type OwnProfileSnapshot,
   type ProfileOf,
   type ProfileSnapshot,
   type Prize,
   type ServerToClientEvents,
   type Settings,
+  type Slot,
   type TitleId,
 } from "@ludo/shared";
 
@@ -47,12 +49,12 @@ export interface Connection {
   nextMessage: () => Promise<Message>;
   /**
    * Waits for the next Account the server sent this connection that it hasn't read yet: null for a Guest. It's sent as
-   * the connection opens, and again whenever the Account's settings change.
+   * the connection opens, and again whenever the Account's settings or its Theme change.
    */
   nextAccount: () => Promise<AccountSnapshot | null>;
   /**
    * Waits for the next balance the server sent this connection that it hasn't read yet: null if it couldn't be read.
-   * It's sent to an Account as the connection opens, and again whenever a Game pays it.
+   * It's sent to an Account as the connection opens, and again whenever a Game pays it or it buys a Cosmetic.
    */
   nextBalance: () => Promise<Prize | null>;
   /** Everything the server has sent this connection, read or not, as the JSON it was sent as, in the order it arrived. */
@@ -69,6 +71,9 @@ export interface Connection {
   playerProfile: (player: ProfileOf) => Promise<Acknowledgement<{ profile: ProfileSnapshot }>>;
   ownProfile: () => Promise<Acknowledgement<{ profile: OwnProfileSnapshot }>>;
   leaderboard: () => Promise<Acknowledgement<{ leaderboard: LeaderboardSnapshot }>>;
+  locker: () => Promise<Acknowledgement<{ locker: LockerSnapshot }>>;
+  buyCosmetic: (cosmeticId: string) => Promise<Acknowledgement>;
+  equipCosmetic: (slot: Slot, cosmeticId: string | null) => Promise<Acknowledgement>;
   /** Sends a command with any arguments, unchecked by the event types, as no well-behaved client would. */
   sendUnchecked: (event: keyof ClientToServerEvents, ...args: unknown[]) => void;
   /** Closes the connection, like closing the tab. */
@@ -268,6 +273,9 @@ export const startServer = async (
         playerProfile: (player) => socket.emitWithAck("playerProfile", player),
         ownProfile: () => socket.emitWithAck("ownProfile"),
         leaderboard: () => socket.emitWithAck("leaderboard"),
+        locker: () => socket.emitWithAck("locker"),
+        buyCosmetic: (cosmeticId) => socket.emitWithAck("buyCosmetic", cosmeticId),
+        equipCosmetic: (slot, cosmeticId) => socket.emitWithAck("equipCosmetic", slot, cosmeticId),
         sendUnchecked: (event, ...args) => {
           (socket.emit as (event: string, ...args: unknown[]) => void)(event, ...args);
         },

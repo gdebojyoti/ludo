@@ -122,6 +122,8 @@ export interface GameStore {
   findActiveGameByPlayer: (playerId: string) => Promise<Game | undefined>;
   /** The newest Game the Player is still in, whatever its state, so one that has ended is still found. */
   findLastGameByPlayer: (playerId: string) => Promise<Game | undefined>;
+  /** Every active Game with a Player known by this Account. It can be in more than one, from different browsers. */
+  findActiveGamesByAccount: (accountId: string) => Promise<Game[]>;
   findLobbyGameByCode: (gameCode: string) => Promise<Game | undefined>;
   /** Up to `limit` Games, whatever their state, the newest created first. */
   findNewestGames: (limit: number) => Promise<Game[]>;
@@ -143,6 +145,11 @@ export const createMemoryGameStore = (): GameStore => {
     findLastGameByPlayer: async (playerId) => {
       const game = [...games.values()].reverse().find((game) => isPlayerIn(game, playerId));
       return game && copy(game);
+    },
+    findActiveGamesByAccount: async (accountId) => {
+      return [...games.values()]
+        .filter((game) => isActive(game) && game.players.some((player) => player.accountId === accountId))
+        .map(copy);
     },
     findLobbyGameByCode: async (gameCode) => {
       const game = [...games.values()].find((game) => game.state === "lobby" && game.gameCode === gameCode);
