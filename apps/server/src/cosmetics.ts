@@ -66,11 +66,20 @@ export const createCosmetics = (
     return Object.fromEntries(Object.entries(equipped).filter(([, cosmeticId]) => findCosmetic(cosmeticId)));
   };
 
+  /** What every Player sees of what's equipped. */
+  const shownOf = (equipped: EquippedCosmetics): ShownCosmetics => {
+    const { theme: _, ...shown } = inCatalogue(equipped);
+    return shown;
+  };
+
   /** What every Player sees the Account has equipped: none for a Guest or an AI Player, who has no Account. */
   const shownBy = (accountId: string | null): ShownCosmetics => {
-    if (accountId === null) return {};
-    const { theme: _, ...shown } = inCatalogue(equippedBy.get(accountId) ?? {});
-    return shown;
+    return accountId === null ? {} : shownOf(equippedBy.get(accountId) ?? {});
+  };
+
+  /** The same, but read from the store, for an Account that may not have connected since the server started. */
+  const findShownBy = async (accountId: string): Promise<ShownCosmetics> => {
+    return shownOf(await accounts.findEquippedCosmetics(accountId));
   };
 
   /** The Theme the Account has equipped, only for its own Player, or null for none. */
@@ -117,7 +126,7 @@ export const createCosmetics = (
     return { ok: true };
   });
 
-  return { load, grantLevelRewards, shownBy, themeOf, lockerOf, buy, equip };
+  return { load, grantLevelRewards, shownBy, findShownBy, themeOf, lockerOf, buy, equip };
 };
 
 export type Cosmetics = ReturnType<typeof createCosmetics>;

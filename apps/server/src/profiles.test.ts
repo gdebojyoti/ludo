@@ -7,9 +7,12 @@ import {
   type GameModePayout,
   type ModeStats,
   type Prize,
+  type ProfileOf,
 } from "@ludo/shared";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
+import { createMemoryAccountStore } from "./account-store.js";
+import { createMemoryGameResultStore } from "./game-results.js";
 import { startServer, type Connection, type Player, type TestServer } from "./testing.js";
 
 // The real economy, but for what a Game pays, of the tests' own: nothing, and counting from its first Round, so a Game
@@ -62,6 +65,40 @@ const inLobby = async (players: Player[], mode: GameMode = "classic"): Promise<C
   return tabs;
 };
 
+/** The Profile this tab is sent. */
+const profileSeenBy = async (tab: Connection | undefined, player: ProfileOf) => {
+  const reply = await tab?.playerProfile(player);
+  if (!reply?.ok) throw new Error(`The Profile was refused: ${reply?.reason}`);
+  return reply.profile;
+};
+
+/** The own Profile this tab is sent. */
+const ownProfileSeenBy = async (tab: Connection | undefined) => {
+  const reply = await tab?.ownProfile();
+  if (!reply?.ok) throw new Error(`The Profile was refused: ${reply?.reason}`);
+  return reply.profile;
+};
+
+/** The tests' economy, with a catalogue of their own, and the Coins for a new Account to buy all of it. */
+const withCosmetics: EconomyConfig = {
+  ...economy,
+  signUpBonus: { coins: 100, xp: 0 },
+  cosmetics: {
+    owl: { name: "Owl", slot: "avatar", price: 10 },
+    vines: { name: "Vines", slot: "profileFrame", price: 10 },
+    midnight: { name: "Midnight", slot: "theme", price: 10 },
+  },
+  levelRewards: {},
+};
+
+/** The tab's Account buys and equips everything in that catalogue. */
+const equipAll = async (tab: Connection) => {
+  for (const [slot, cosmeticId] of [["avatar", "owl"], ["profileFrame", "vines"], ["theme", "midnight"]] as const) {
+    await tab.buyCosmetic(cosmeticId);
+    expect(await tab.equipCosmetic(slot, cosmeticId)).toEqual({ ok: true });
+  }
+};
+
 /** The Level of an Account with only its Sign-up bonus's XP. */
 const newLevel = levelOf(economyConfig.signUpBonus.xp, economyConfig).level;
 
@@ -80,7 +117,9 @@ describe("a Player's Profile, opened from their Player in the viewer's Game", ()
     expect(await lunaTab?.playerProfile({ player: 1 })).toEqual({
       ok: true,
       profile: {
+        playerName: "Ginny Weasley",
         title: null,
+        cosmetics: {},
         level: newLevel,
         stats: { classic: { ...none, played: 1 }, oneKillWin: { ...none, played: 2, won: 2 } },
         achievements: [],
@@ -184,12 +223,13 @@ describe("an Account's own Profile", () => {
       ok: true,
       profile: {
         title: null,
+        cosmetics: {},
         stats: { classic: { ...none, played: 4, won: 2 }, oneKillWin: { ...none, played: 1, won: 1 } },
         achievements: [],
         rivals: [
-          { playerName: "Ginny Weasley", wins: 1, losses: 1 },
-          { playerName: "Cho Chang", wins: 0, losses: 1 },
-          { playerName: "Hermione Granger", wins: 1, losses: 0 },
+          { playerName: "Ginny Weasley", profileRef: expect.any(String), wins: 1, losses: 1 },
+          { playerName: "Cho Chang", profileRef: expect.any(String), wins: 0, losses: 1 },
+          { playerName: "Hermione Granger", profileRef: expect.any(String), wins: 1, losses: 0 },
         ],
       },
     });
@@ -221,6 +261,58 @@ describe("an Account's own Profile", () => {
     const tab = await server.playerWithNoGame();
 
     expect(await tab.ownProfile()).toEqual({ ok: false, reason: "notSignedIn" });
+  });
+});
+
+describe("a Rival's Profile, opened from the viewer's own", () => {
+  it("is the Rival's, by a Profile ref that's neither its Account ID nor a player ID", async () => {
+    const luna = signedIn("Luna Lovegood");
+    const ginny = server.createPlayer();
+    const ginnyId = ginny.signIn({ name: "Ginny Weasley" });
+    await playedGame([luna, ginny], 0);
+    const tab = await server.playerWithNoGame(luna);
+
+    const own = await ownProfileSeenBy(tab);
+    const rival = await profileSeenBy(tab, { profileRef: own.rivals[0]?.profileRef ?? "" });
+
+    expect(rival).toMatchObject({ playerName: "Ginny Weasley", record: { wins: 1, losses: 0 } });
+    expect(JSON.stringify([own, rival])).not.toContain(ginnyId);
+    expect(JSON.stringify([own, rival])).not.toContain(ginny.playerId());
+  });
+
+  it("has what the Rival has equipped, even if it hasn't connected since the server restarted", async () => {
+    const stores = { accounts: createMemoryAccountStore(), gameResults: createMemoryGameResultStore() };
+    await server.close();
+    server = await startServer({ economy: withCosmetics, ...stores });
+    const luna = signedIn("Luna Lovegood");
+    const ginny = server.createPlayer();
+    const ginnyId = ginny.signIn({ name: "Ginny Weasley" });
+    await equipAll(await server.playerWithNoGame(luna));
+    await playedGame([luna, ginny], 0);
+    await server.close();
+    server = await startServer({ economy: withCosmetics, ...stores });
+    const ginnyAgain = server.createPlayer();
+    ginnyAgain.signIn({ accountId: ginnyId, name: "Ginny Weasley" });
+    const tab = await server.playerWithNoGame(ginnyAgain);
+
+    const { rivals } = await ownProfileSeenBy(tab);
+
+    expect((await profileSeenBy(tab, { profileRef: rivals[0]?.profileRef ?? "" })).cosmetics)
+      .toEqual({ avatar: "owl", profileFrame: "vines" });
+  });
+});
+
+describe("the Cosmetics on an Account's Profile", () => {
+  it("are those it has equipped, as anyone sees it and as its own, but no Theme", async () => {
+    await server.close();
+    server = await startServer({ economy: withCosmetics });
+    const luna = signedIn("Luna Lovegood");
+    await equipAll(await server.playerWithNoGame(luna));
+    const [lunaTab, guestTab] = await inLobby([luna, server.createPlayer()]);
+
+    const cosmetics = { avatar: "owl", profileFrame: "vines" };
+    expect((await profileSeenBy(guestTab, { player: 0 })).cosmetics).toEqual(cosmetics);
+    expect((await ownProfileSeenBy(lunaTab)).cosmetics).toEqual(cosmetics);
   });
 });
 

@@ -160,6 +160,8 @@ export interface AccountStore {
    * or tied first.
    */
   hasToppedAWeek: (accountId: string, weekStart: Date) => Promise<boolean>;
+  /** The Profile refs of the Accounts with these IDs, by Account ID. One Ludo has never seen is left out. */
+  findProfileRefs: (accountIds: string[]) => Promise<Map<string, string>>;
   /** The ID of the Account with this Profile ref, or null if no Account has it. */
   findAccountByProfileRef: (profileRef: string) => Promise<string | null>;
   /**
@@ -310,6 +312,7 @@ export const createMemoryAccountStore = (): MemoryAccountStore => {
         return ownXp > 0 && [...others.values()].every((entries) => xpOf(entries) <= ownXp);
       });
     },
+    findProfileRefs: async (accountIds) => new Map([...seen].filter(([accountId]) => accountIds.includes(accountId))),
     findAccountByProfileRef: async (profileRef) => {
       return [...seen].find(([, ref]) => ref === profileRef)?.[0] ?? null;
     },

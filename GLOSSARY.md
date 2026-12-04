@@ -65,7 +65,7 @@ The **Accounts** ranked by the **XP** they've earned this week in **Games** with
 _Avoid_: ranking, high scores
 
 **Profile ref**:
-What a **Profile** is opened by from the **Leaderboard**: random, one for each **Account**, and never its Account ID.
+What a **Profile** is opened by from the **Leaderboard** or a **Rival**: random, one for each **Account**, and never its Account ID.
 _Avoid_: profile ID, user ID
 
 **Rival**:

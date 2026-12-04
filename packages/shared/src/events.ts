@@ -249,7 +249,7 @@ export interface SnapshotSeat {
  */
 export type PlayerInGame = { seat: Seat } | { player: number };
 
-/** Whose Profile to open: a Player in the viewer's newest Game, or the Account with a Profile ref from the Leaderboard. */
+/** Whose Profile to open: a Player in the viewer's newest Game, or the Account with a Profile ref. */
 export type ProfileOf = PlayerInGame | { profileRef: string };
 
 /**
@@ -276,8 +276,12 @@ export interface RecordAgainst {
 
 /** What any Player can see of an Account: its Profile, as the sheet opened from its Player in a Game shows it. */
 export interface ProfileSnapshot {
+  /** Its Player name, its Google name; null if that has nothing in it to show. */
+  playerName: string | null;
   /** The name of the Title it shows (ADR-0019): for now, the newest it holds. Null if it holds none. */
   title: string | null;
+  /** The Cosmetics it has equipped, but never its Theme. */
+  cosmetics: ShownCosmetics;
   /** Its Level, from all the XP it has. */
   level: number;
   stats: Record<GameMode, ModeStats>;
@@ -291,12 +295,19 @@ export interface ProfileSnapshot {
 export interface RivalSnapshot extends RecordAgainst {
   /** Its Player name, its Google name; null if that has nothing in it to show. */
   playerName: string | null;
+  /** What its Profile is opened by, with `playerProfile`. Null if Ludo has no record of seeing the Account. */
+  profileRef: string | null;
 }
 
-/** What only the viewer sees of their own Account's Profile, beside its Coins and XP, which come with `balance`. */
+/**
+ * What only the viewer sees of their own Account's Profile, beside its Player name, which comes with `account`, and its
+ * Coins and XP, which come with `balance`.
+ */
 export interface OwnProfileSnapshot {
   /** The name of the Title it shows (ADR-0019): for now, the newest it holds. Null if it holds none. */
   title: string | null;
+  /** The Cosmetics it has equipped, as everyone sees them, so never its Theme. */
+  cosmetics: ShownCosmetics;
   stats: Record<GameMode, ModeStats>;
   /** The names of the Achievements it has earned, the newest first. */
   achievements: string[];
@@ -439,9 +450,9 @@ export interface ClientToServerEvents {
   changeSettings: (changed: Partial<Settings>, ack: (reply: Acknowledgement) => void) => void;
   /**
    * The Profile of a Player in the viewer's newest Game, the one the tab shows, even if it has ended, or of the Account
-   * with a Profile ref from the Leaderboard, with the viewer's record against them. A Player who Left during play is
-   * still found by their Seat. Refused with `noProfile` if the Game has no such Player, or they're a Guest or an AI
-   * Player, or no Account has the Profile ref.
+   * with a Profile ref, from the Leaderboard or the viewer's Rivals, with the viewer's record against them. A Player who
+   * Left during play is still found by their Seat. Refused with `noProfile` if the Game has no such Player, or they're a
+   * Guest or an AI Player, or no Account has the Profile ref.
    */
   playerProfile: (
     player: ProfileOf,

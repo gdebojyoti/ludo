@@ -1,6 +1,6 @@
 // Profiles: what Players can see of an Account, worked out from the results of the finished Games it played, its XP, its
-// Achievements, and, for its Rivals, their names in `accounts`. The weekly Leaderboard is worked out from the Accounts'
-// ledgers.
+// Achievements, what it has equipped, and its name and its Rivals' in `accounts`. The weekly Leaderboard is worked out
+// from the Accounts' ledgers.
 import {
   levelOf,
   maxRivals,
@@ -14,6 +14,7 @@ import {
 
 import type { AccountStore, LeaderboardPlace } from "./account-store.js";
 import type { AchievementService } from "./achievements.js";
+import type { Cosmetics } from "./cosmetics.js";
 import type { Clock } from "./game-service.js";
 import type { GameResultStore } from "./game-results.js";
 import { playerNameFrom } from "./identity.js";
@@ -24,43 +25,63 @@ export const createProfiles = (
   results: GameResultStore,
   accounts: AccountStore,
   achievements: AchievementService,
+  cosmetics: Cosmetics,
   findAccountNames: FindAccountNames,
   economy: EconomyConfig,
   now: Clock,
 ) => {
+  /** The Player name of the Account, from these names in `accounts`; null if it has none to show. */
+  const playerNameOf = (accountId: string, names: Map<string, string>): string | null => {
+    const name = names.get(accountId);
+    return name === undefined ? null : playerNameFrom(name);
+  };
+
   /**
    * The Profile of the Account with this ID, as the viewer sees it, with their record against it, if the viewer is
    * signed in to another Account.
    */
   const profileOf = async (accountId: string, viewerAccountId: string | null): Promise<ProfileSnapshot> => {
     const against = viewerAccountId !== null && viewerAccountId !== accountId;
-    const [balance, titleId, stats, earned, record] = await Promise.all([
+    const [names, balance, titleId, shown, stats, earned, record] = await Promise.all([
+      findAccountNames([accountId]),
       accounts.findBalance(accountId),
       accounts.findShownTitle(accountId),
+      cosmetics.findShownBy(accountId),
       results.findStats(accountId),
       achievements.namesOf(accountId),
       against ? results.findRecord(viewerAccountId, accountId) : null,
     ]);
     const { level } = levelOf(balance.xp, economy);
-    return { title: titleName(titleId), level, stats, achievements: earned, record };
+    return {
+      playerName: playerNameOf(accountId, names),
+      title: titleName(titleId),
+      cosmetics: shown,
+      level,
+      stats,
+      achievements: earned,
+      record,
+    };
   };
 
   /** The Account's own Profile, with its Rivals, each by its Player name. */
   const ownProfile = async (accountId: string): Promise<OwnProfileSnapshot> => {
-    const [titleId, stats, earned, rivals] = await Promise.all([
+    const [titleId, shown, stats, earned, rivals] = await Promise.all([
       accounts.findShownTitle(accountId),
+      cosmetics.findShownBy(accountId),
       results.findStats(accountId),
       achievements.namesOf(accountId),
       results.findRivals(accountId, maxRivals),
     ]);
-    const names = await findAccountNames(rivals.map((rival) => rival.accountId));
+    const rivalIds = rivals.map((rival) => rival.accountId);
+    const [names, profileRefs] = await Promise.all([findAccountNames(rivalIds), accounts.findProfileRefs(rivalIds)]);
     return {
       title: titleName(titleId),
+      cosmetics: shown,
       stats,
       achievements: earned,
       rivals: rivals.map(({ accountId: rivalId, wins, losses }) => {
-        const name = names.get(rivalId);
-        return { playerName: name === undefined ? null : playerNameFrom(name), wins, losses };
+        const profileRef = profileRefs.get(rivalId) ?? null;
+        return { playerName: playerNameOf(rivalId, names), profileRef, wins, losses };
       }),
     };
   };
@@ -71,10 +92,9 @@ export const createProfiles = (
     const { top, own } = await accounts.findLeaderboard(since, economy.leaderboardSize, viewerAccountId);
     const names = await findAccountNames([...top, ...(own ? [own] : [])].map(({ accountId }) => accountId));
     const entry = ({ accountId, profileRef, place, weekXp, xp }: LeaderboardPlace): LeaderboardEntry => {
-      const name = names.get(accountId);
       return {
         place,
-        playerName: name === undefined ? null : playerNameFrom(name),
+        playerName: playerNameOf(accountId, names),
         level: levelOf(xp, economy).level,
         xp: weekXp,
         profileRef,
