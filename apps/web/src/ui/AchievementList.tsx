@@ -1,14 +1,14 @@
 import { profileMessages } from "./messages";
 
 interface Props {
-  /** The names of the Achievements an Account has earned. */
-  achievements: string[];
+  /** The names of the Achievements an Account has earned; undefined from a server from before there were any. */
+  achievements: string[] | undefined;
   /** Whether it's on an ivory card, as in a Player's sheet, rather than on the page. */
   onCard?: boolean;
 }
 
 // The Achievements an Account has earned, by name, with how many there are to earn above them.
-export default function AchievementList({ achievements, onCard = false }: Props) {
+export default function AchievementList({ achievements = [], onCard = false }: Props) {
   const muted = onCard ? "text-ludo-ink-muted" : "text-ludo-on-page-muted";
   return (
     <section className="flex flex-col gap-3">
