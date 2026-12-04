@@ -449,6 +449,9 @@ export const startServer = async (
   };
 };
 
+/** How a Game shows a Guest with a tab connected, besides their Player name and whether they're the Host. */
+export const shownGuest = { away: false, signedIn: false, aiPlayer: false, title: null, cosmetics: {} };
+
 /** The Game code in what a tool returned. */
 export const gameCodeIn = (reply: { text: string }) => /Game code (\d{6})/.exec(reply.text)?.[1] ?? "";
 

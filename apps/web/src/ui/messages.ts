@@ -95,6 +95,7 @@ export const commonMessages = {
   wordmark: "Ludo",
   you: "You",
   away: "Away",
+  aiPlayer: "AI player",
 };
 
 export const tabMessages = {
@@ -155,6 +156,7 @@ export const playerSheetMessages = {
   // In two parts, the first in bold.
   askToSignIn: "Ask them to sign in",
   askToSignInWhy: " so you can start seeing your record against each other.",
+  aiPlayerNoProfile: "AI players don't have a profile, so there are no stats or achievements to show.",
   ownGuest: "You're playing as a guest, so you don't have a profile, with stats and achievements, yet.",
   ownGuestSignIn: "Sign in from the start screen to get one.",
   recordHeading: "Your record against them",
@@ -334,7 +336,6 @@ export const resultMessages = {
   standing: (standing: number) => ordinal(standing),
   // The line under a Player's name in the Standings, after "You" for the viewer.
   guest: "Guest",
-  aiPlayer: "AI player",
   // What the viewer earned, or a Guest would have.
   youEarned: "You earned",
   youWouldHaveEarned: "You'd have earned",

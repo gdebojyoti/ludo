@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { startServer, type Player, type TestServer } from "./testing.js";
+import { shownGuest, startServer, type Player, type TestServer } from "./testing.js";
 
 let server: TestServer;
 
@@ -40,7 +40,7 @@ describe("creating a Game", () => {
         gameCode: expect.stringMatching(/^\d{6}$/),
         isHost: true,
         players: [
-          { playerName: "Luna Lovegood", isHost: true, away: false, signedIn: false, title: null, cosmetics: {} },
+          { playerName: "Luna Lovegood", isHost: true, ...shownGuest },
         ],
         board: null,
         earnings: null,
@@ -195,8 +195,8 @@ describe("joining a Game", () => {
     const reply = await tab.joinGame(gameCode, "Ginny Weasley");
 
     const players = [
-      { playerName: "Luna Lovegood", isHost: true, away: false, signedIn: false, title: null, cosmetics: {} },
-      { playerName: "Ginny Weasley", isHost: false, away: false, signedIn: false, title: null, cosmetics: {} },
+      { playerName: "Luna Lovegood", isHost: true, ...shownGuest },
+      { playerName: "Ginny Weasley", isHost: false, ...shownGuest },
     ];
     expect(reply).toEqual({
       ok: true,
@@ -399,8 +399,8 @@ describe("a Player who isn't the Host Leaving the Lobby", () => {
 
     expect(reply).toEqual({ ok: true });
     const players = [
-      { playerName: "Luna Lovegood", isHost: true, away: false, signedIn: false, title: null, cosmetics: {} },
-      { playerName: "Neville Longbottom", isHost: false, away: false, signedIn: false, title: null, cosmetics: {} },
+      { playerName: "Luna Lovegood", isHost: true, ...shownGuest },
+      { playerName: "Neville Longbottom", isHost: false, ...shownGuest },
     ];
     expect(await host.nextMessage()).toEqual({
       event: "game",
@@ -456,7 +456,7 @@ describe("the Host Leaving the Lobby", () => {
         gameCode: null,
         isHost: true,
         players: [
-          { playerName: "Luna Lovegood", isHost: true, away: false, signedIn: false, title: null, cosmetics: {} },
+          { playerName: "Luna Lovegood", isHost: true, ...shownGuest },
         ],
         board: null,
         earnings: null,
@@ -483,8 +483,8 @@ describe("the Host Leaving the Lobby", () => {
         gameCode: null,
         isHost: false,
         players: [
-          { playerName: "Luna Lovegood", isHost: true, away: false, signedIn: false, title: null, cosmetics: {} },
-          { playerName: "Ginny Weasley", isHost: false, away: false, signedIn: false, title: null, cosmetics: {} },
+          { playerName: "Luna Lovegood", isHost: true, ...shownGuest },
+          { playerName: "Ginny Weasley", isHost: false, ...shownGuest },
         ],
         board: null,
         earnings: null,

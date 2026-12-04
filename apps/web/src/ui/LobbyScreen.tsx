@@ -198,6 +198,7 @@ export default function LobbyScreen({ game, playerName, disabled, notice, error,
                 playerName={player.playerName}
                 absent={player.away}
                 signedIn={player.signedIn}
+                aiPlayer={player.aiPlayer}
                 isOwn={isViewer}
               />
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">

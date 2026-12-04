@@ -67,6 +67,7 @@ export const toSnapshotPlayer = (game: Game, player: GamePlayer, playersNow: Pla
     isHost: player.playerId === game.hostId,
     away: playersNow.isAway(player.playerId),
     signedIn: player.accountId !== null,
+    aiPlayer: player.joinedVia === "mcp",
     title: titleName(player.titleId),
     cosmetics: playersNow.cosmeticsOf(player.accountId),
   };

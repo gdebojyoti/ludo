@@ -195,6 +195,8 @@ export interface SnapshotPlayer {
   away: boolean;
   /** Whether the Player is signed in to an Account, rather than a Guest or an AI Player. Never which Account. */
   signedIn: boolean;
+  /** Whether the Player is an AI Player, who joined over MCP (ADR-0008). */
+  aiPlayer: boolean;
   /**
    * The name of the Title their Account shows (ADR-0019), as it was when they entered the Game or signed in to it; null
    * for a Guest, an AI Player, or an Account with no Title.
