@@ -58,6 +58,15 @@ export interface PlayerResult {
   left: boolean;
 }
 
+/** An Account Leaving a Game during play, which ends its Streak then, however the Game turns out (ADR-0018). */
+export interface GameLeave {
+  gameId: string;
+  accountId: string;
+  mode: GameMode;
+  /** When it Left, as an ISO 8601 time. */
+  leftAt: string;
+}
+
 export interface GameResultStore {
   /** Keeps the result of a Game that has ended. A second result for the same Game is refused. */
   save: (result: GameResult) => Promise<void>;
@@ -75,6 +84,12 @@ export interface GameResultStore {
   findRivals: (accountId: string, limit: number) => Promise<Rival[]>;
   /** The Account's record against the other Account, from the results they're both on that count. */
   findRecord: (accountId: string, otherAccountId: string) => Promise<RecordAgainst>;
+  /** Every result the Account is on that counts, the first Game to end first. */
+  findResultsThatCount: (accountId: string) => Promise<GameResult[]>;
+  /** Keeps an Account Leaving a Game, which may not have a result yet, or ever. */
+  saveLeave: (leave: GameLeave) => Promise<void>;
+  /** Every time the Account Left a Game, the first first. */
+  findLeaves: (accountId: string) => Promise<GameLeave[]>;
 }
 
 /** Another Account on results an Account is on, and the Account's record against it. */
@@ -96,6 +111,7 @@ export interface MemoryGameResultStore extends GameResultStore {
 
 export const createMemoryGameResultStore = (): MemoryGameResultStore => {
   const results = new Map<string, GameResult>();
+  const leaves: GameLeave[] = [];
 
   /** The results that count (ADR-0018). */
   const counted = () => [...results.values()].filter((result) => result.counts);
@@ -158,6 +174,22 @@ export const createMemoryGameResultStore = (): MemoryGameResultStore => {
       }
       return record;
     },
+    findResultsThatCount: async (accountId) => {
+      // As Postgres orders them, then by the Game's ID, as Postgres does too, so a tie always comes out in one order.
+      return counted()
+        .filter((result) => result.players.some((player) => player.accountId === accountId))
+        .sort((one, other) => compare(one.endedAt, other.endedAt) || compare(one.gameId, other.gameId))
+        .map((result) => structuredClone(result));
+    },
+    saveLeave: async (leave) => {
+      leaves.push({ ...leave });
+    },
+    findLeaves: async (accountId) => {
+      return leaves
+        .filter((leave) => leave.accountId === accountId)
+        .sort((one, other) => compare(one.leftAt, other.leftAt) || compare(one.gameId, other.gameId))
+        .map((leave) => ({ ...leave }));
+    },
     results: () => [...results.values()].map((result) => structuredClone(result)),
   };
 };
@@ -189,8 +221,16 @@ export const payoutFor = (result: EndedGameResult, player: PlayerResult): Payout
 /** The result of a Game as it ends, which always has its Rounds. */
 export type EndedGameResult = GameResult & { rounds: number };
 
+/**
+ * Whether at least two of a Game's Players, or of the Seats given to them, joined through the web app. A Game against only
+ * AI Players counts for nothing (ADR-0018).
+ */
+export const isBetweenHumans = (players: Array<{ joinedVia: JoinedVia | null }>) => {
+  return players.filter(({ joinedVia }) => joinedVia === "webApp").length >= 2;
+};
+
 /** Whether the Game was won by every other Player Leaving: only the winner didn't. */
-const endedByForfeit = (players: PlayerResult[]) => players.filter((player) => !player.left).length === 1;
+export const endedByForfeit = (players: PlayerResult[]) => players.filter((player) => !player.left).length === 1;
 
 /**
  * The result of a Game that has been won, as of `endedAt`, or undefined if it hasn't been won, with whether it counts
@@ -218,7 +258,6 @@ export const toGameResult = (game: Game, endedAt: string, economy: EconomyConfig
   const { mode } = game;
   const rounds = board.seats[board.winner]?.turns ?? 0;
   const tooSoon = endedTooSoon({ mode, endedByForfeit: endedByForfeit(players), rounds }, economy);
-  const humans = players.filter((player) => player.joinedVia === "webApp").length;
-  const counts = !tooSoon && humans >= 2;
+  const counts = !tooSoon && isBetweenHumans(players);
   return { gameId: game.id, mode, turnsPlayed: board.turnsPlayed, rounds, counts, endedAt, players };
 };

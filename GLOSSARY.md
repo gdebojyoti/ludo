@@ -81,7 +81,7 @@ A name an **Account** holds and shows on its **Profile**, such as "Weekly Champi
 _Avoid_: rank, badge, honorific
 
 **Streak**:
-An **Account**'s unbroken run of wins in one **Game mode**, ended by a loss or by **Leaving**.
+An **Account**'s unbroken run of wins in one **Game mode**, ended by a loss, or the moment it **Leaves** a **Game**.
 _Avoid_: win run, combo
 
 ### Store

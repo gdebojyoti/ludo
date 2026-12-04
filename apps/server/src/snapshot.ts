@@ -33,6 +33,7 @@ export const toSnapshot = (game: Game, playerId: string, isAway: IsAway): GameSn
     earnings: toSnapshotEarnings(game, viewer),
     payout: game.state === "won" ? viewer?.payout ?? null : null,
     claimable: isClaimable(game, viewer),
+    achievements: viewer?.achievements ?? [],
   };
 };
 

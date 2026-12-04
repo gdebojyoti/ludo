@@ -1,12 +1,13 @@
 import { use, useId, type RefObject } from "react";
 import { Swords } from "lucide-react";
 import { economyConfig, levelOf, type ProfileOf } from "@ludo/shared";
+import AchievementList from "./AchievementList";
 import Avatar from "./Avatar";
 import { BalanceContext } from "./balance";
 import { closeOnScrimTap } from "./dialog";
 import { playerSheetMessages, profileMessages } from "./messages";
 import PlayerTitle from "./PlayerTitle";
-import { placeholderOtherProfile, placeholderProfile, showPlaceholderProfile } from "./profilePlaceholder";
+import { placeholderProfile, showPlaceholderProfile } from "./profilePlaceholder";
 import { usePlayerProfile } from "./profiles";
 import StatsByMode from "./StatsByMode";
 import SupporterBadge from "./SupporterBadge";
@@ -27,14 +28,14 @@ interface Props {
 // The Player's Profile, as anyone in their Game sees it, in a sheet that slides up from the bottom of the screen over a
 // scrim, opened by tapping their avatar, on phones only, or an entry on the Leaderboard, where on desktop it's a card in
 // the middle of the window instead. A tap on the scrim, above it, closes it, as does Escape. For a
-// Player signed in to an Account, their Title, Level, stats and the viewer's record against them, from the server as it
-// opens, and the parts that don't exist yet, made up, if the placeholder is switched on (profilePlaceholder.ts); for a
-// Guest, that they have none. The viewer's own Level comes from their XP, as everywhere else.
+// Player signed in to an Account, their Title, Level, stats, Achievements and the viewer's record against them, from the
+// server as it opens, and the parts that don't exist yet, made up, if the placeholder is switched on
+// (profilePlaceholder.ts); for a Guest, that they have none. The viewer's own Level comes from their XP, as everywhere
+// else.
 export default function PlayerSheet({ ref, player, opened, playerName, signedIn, isOwn }: Props) {
   const nameId = useId();
   const fetched = usePlayerProfile(signedIn ? player : undefined, opened);
   const profile = fetched.state === "loaded" ? fetched.value : undefined;
-  const placeholder = isOwn ? placeholderProfile : placeholderOtherProfile;
   const showPlaceholder = signedIn && showPlaceholderProfile;
   const balance = use(BalanceContext);
   const level = isOwn ? balance && levelOf(balance.xp, economyConfig).level : profile?.level;
@@ -86,23 +87,7 @@ export default function PlayerSheet({ ref, player, opened, playerName, signedIn,
     return (
       <>
         <StatsByMode stats={profile.stats} onCard />
-        {/* Their earned Achievements, small, and how many they have. */}
-        {showPlaceholder && (
-          <div className="flex items-center gap-2.5">
-            {placeholder.achievements.map((achievement) => achievement.earned && (
-              <span
-                key={achievement.id}
-                className="flex size-7 flex-none items-center justify-center rounded-full bg-ludo-accent-light
-                  text-ludo-ink"
-              >
-                <achievement.icon size={16} aria-hidden />
-              </span>
-            ))}
-            <span className="text-sm text-ludo-ink-muted">
-              {playerSheetMessages.achievements(placeholder.achievementsEarned, placeholder.achievementsTotal)}
-            </span>
-          </div>
-        )}
+        <AchievementList achievements={profile.achievements} onCard />
         {record && (
           <div
             className="flex items-center justify-between gap-3 rounded-2xl border-[1.5px] border-ludo-notice-line
@@ -163,7 +148,7 @@ export default function PlayerSheet({ ref, player, opened, playerName, signedIn,
                 wrap-anywhere"
             >
               {playerName}
-              {showPlaceholder && placeholder.supporter && <SupporterBadge small />}
+              {showPlaceholder && placeholderProfile.supporter && <SupporterBadge small />}
             </h2>
             {about()}
           </div>

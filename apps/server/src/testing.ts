@@ -185,8 +185,9 @@ export interface TestServer {
  * Starts the server, keeping the results of finished Games in memory, where `gameResults` reads them, unless
  * `options.gameResults` is given. `options.randomInt` scripts its random choices, such as Game codes, and `options.now`
  * the times its Games are created and saved. Sessions are checked by a fake of `accounts`, which knows those a
- * Player's `signIn` starts, unless `options.checkSession` is given. `config` changes the server's config from a local
- * one, which reads the local session cookie and has every development setting off.
+ * Player's `signIn` starts, unless `options.checkSession` is given. There are no Achievements to earn, unless
+ * `options.achievements` is given, so only the tests about them are paid by them. `config` changes the server's config
+ * from a local one, which reads the local session cookie and has every development setting off.
  */
 export const startServer = async (
   options?: GameServerOptions,
@@ -206,6 +207,7 @@ export const startServer = async (
       paceAiPlayers: false,
       gameResults: resultStore,
       accounts: accountStore,
+      achievements: {},
       checkSession: async (token) => sessions.get(token),
       findAccountNames: async (accountIds) => {
         return new Map([...accountNames].filter(([accountId]) => accountIds.includes(accountId)));

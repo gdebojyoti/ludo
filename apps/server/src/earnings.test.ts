@@ -147,7 +147,7 @@ const gamesSentTo = (tab: Connection) => {
 
 /** The Sign-up bonus, from the tests' economy, as the ledger records it, in the morning. */
 const signUpBonusOnly = {
-  coins: 100, xp: 10, source: "signUpBonus", gameId: null, againstHumans: null, at: morning,
+  coins: 100, xp: 10, source: "signUpBonus", gameId: null, againstHumans: null, achievementId: null, at: morning,
 };
 
 /** Every state of the earnings in every Game sent to the tab, read or not, null for none. */
@@ -310,7 +310,7 @@ describe("the ledger", () => {
     const [result] = await server.gameResults();
     expect(await server.ledger(luna.accountId)).toEqual([
       signUpBonusOnly,
-      { coins: 20, xp: 100, source: "game", gameId: result?.gameId, againstHumans: true, at: morning },
+      { coins: 20, xp: 100, source: "game", gameId: result?.gameId, againstHumans: true, achievementId: null, at: morning },
     ]);
   });
 });
@@ -357,7 +357,7 @@ describe("a claim, by a Guest creating an Account on a won Game's Result screen"
   };
 
   const signUpBonusAndExtra = {
-    coins: 140, xp: 510, source: "signUpBonus", gameId: null, againstHumans: null, at: morning,
+    coins: 140, xp: 510, source: "signUpBonus", gameId: null, againstHumans: null, achievementId: null, at: morning,
   };
 
   it("gives an Account new to Ludo the Sign-up bonus and the extra, once, recorded as the Sign-up bonus", async () => {
@@ -611,6 +611,8 @@ describe("an Account's balance", () => {
     await hostBringsEveryTokenHome(host);
     await earningsSentTo(host);
     await earningsSentTo(joiner);
+    // A round trip, so what was sent to this tab before has arrived.
+    await otherTab.ping();
 
     const balancesSentTo = (tab: Connection) => tab.received().flatMap((json) => {
       const [event, balance] = JSON.parse(json) as [string, unknown];

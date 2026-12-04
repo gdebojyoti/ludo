@@ -84,6 +84,8 @@ export interface GamePlayer {
    * Game is won, for an Account and a Guest alike; null until then, and always for an AI Player.
    */
   payout: PayoutSnapshot | null;
+  /** The names of the Achievements their Account earned as the Game ended (ADR-0019); none until then. */
+  achievements: string[];
 }
 
 export interface GameSeat {

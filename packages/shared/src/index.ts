@@ -28,6 +28,14 @@ export type {
 } from "./events.js";
 export { indexAfter, maxRivals } from "./events.js";
 export type {
+  AchievementCondition,
+  AchievementConfig,
+  AchievementId,
+  Achievements,
+  OneGameCondition,
+} from "./achievements.js";
+export { isTitleFromAchievement } from "./achievements.js";
+export type {
   EconomyConfig,
   GameModePayout,
   LevelProgress,
@@ -36,6 +44,7 @@ export type {
   PlayerCount,
   Prize,
 } from "./economy.js";
+export { achievementConfig } from "./config/achievements.js";
 export { economyConfig } from "./config/economy.js";
 export { titleConfig } from "./config/titles.js";
 export type { TitleConfig, TitleId } from "./titles.js";
@@ -49,6 +58,7 @@ export {
   payoutReason,
   signUpBonusFor,
   weekEndsAt,
+  weekLength,
   weekStartedAt,
 } from "./economy.js";
 export { captureReturnFor, movePlaysOutFor, restFor, rollPlaysOutFor, stepEvery, tumbleFor } from "./playout.js";

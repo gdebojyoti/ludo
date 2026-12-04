@@ -32,6 +32,16 @@ export const homeCountAt = (board: SnapshotBoard, seat: Seat) => tokensHome(boar
 /** How many Players the Game started with, counting any who have since Left. */
 export const playerCountAt = (board: SnapshotBoard) => board.seats.filter((seat) => seat.playerName !== null).length;
 
+/**
+ * Whether Leaving the Game ends the viewer's Streak, if they have one: they're signed in to an Account, and at least one
+ * opponent, even one who has since Left, isn't an AI Player.
+ */
+export const leavingEndsStreakAt = (board: SnapshotBoard) => {
+  const { seat: viewer, seats } = board;
+  const playsHumans = seats.some((seat, index) => index !== viewer && seat.playerName !== null && !seat.aiPlayer);
+  return seats[viewer]?.signedIn === true && playsHumans;
+};
+
 /** The Seat whose Player won the Game, for the Board of a won Game. */
 export const winnerAt = (board: SnapshotBoard): Seat => board.winner ?? board.turn;
 

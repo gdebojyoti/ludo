@@ -1,4 +1,4 @@
-// The result store in Postgres, in the `ludo` schema's `game_results` and `game_result_players` tables.
+// The result store in Postgres, in the `ludo` schema's `game_results`, `game_result_players` and `game_leaves` tables.
 import type { GameMode, Seat } from "@ludo/shared";
 import type pg from "pg";
 
@@ -113,6 +113,33 @@ export const createPostgresGameResultStore = (pool: pg.Pool): GameResultStore =>
         [accountId, otherAccountId],
       );
       return { wins: row?.wins ?? 0, losses: row?.losses ?? 0 };
+    },
+    findResultsThatCount: async (accountId) => {
+      // A row for each Player, with their Game's columns on it, so each Game's rows come one after the other.
+      const { rows } = await pool.query<ResultRow & PlayerRow>(
+        `SELECT game_id, mode, turns_played, rounds, counts, ended_at,
+           seat, joined_via, account_id, standing, captures, tokens_home, has_left
+         FROM game_results JOIN game_result_players USING (game_id)
+         WHERE counts AND game_id IN (SELECT game_id FROM game_result_players WHERE account_id = $1)
+         ORDER BY ended_at, game_id, seat`,
+        [accountId],
+      );
+      return [...Map.groupBy(rows, (row) => row.game_id).values()].flatMap((players) => {
+        return players[0] ? fromRows(players[0], players) : [];
+      });
+    },
+    saveLeave: async ({ gameId, accountId, mode, leftAt }) => {
+      await pool.query(
+        "INSERT INTO game_leaves (game_id, account_id, mode, left_at) VALUES ($1, $2, $3, $4)",
+        [gameId, accountId, mode, leftAt],
+      );
+    },
+    findLeaves: async (accountId) => {
+      const { rows } = await pool.query<{ game_id: string; mode: GameMode; left_at: Date }>(
+        "SELECT game_id, mode, left_at FROM game_leaves WHERE account_id = $1 ORDER BY left_at, game_id",
+        [accountId],
+      );
+      return rows.map((row) => ({ gameId: row.game_id, accountId, mode: row.mode, leftAt: row.left_at.toISOString() }));
     },
   };
 };

@@ -1,4 +1,4 @@
-import { classicRules, playerNameMaxLength, type GameMode, type RejectionReason } from "@ludo/shared";
+import { achievementConfig, classicRules, playerNameMaxLength, type GameMode, type RejectionReason } from "@ludo/shared";
 import type { LeaveText } from "./LeaveButton";
 import type { Tab } from "./NavBar";
 import type { ConnectionStatus, Notice } from "./useGameServer";
@@ -134,20 +134,12 @@ export const profileMessages = {
   won: "Games won",
   captures: "Captures",
   tokensHome: "Tokens home",
-  achievementsHeading: (earned: number, total: number) => `Achievements · ${earned} of ${total}`,
-  notEarned: "Not earned yet",
+  achievementsHeading: (earned: number) => `Achievements · ${earned} of ${Object.keys(achievementConfig).length}`,
+  noAchievements: "None yet.",
   rivalsHeading: "Rivals",
   record: (wins: number, losses: number) => `${plural(wins, "win", "wins")} · ${plural(losses, "loss", "losses")}`,
   locker: "Locker",
   lockerDetail: (cosmetics: number) => `${plural(cosmetics, "cosmetic", "cosmetics")} · choose what you wear`,
-  // PLACEHOLDER: the made-up title and Achievement names the placeholder Profile shows (profilePlaceholder.ts),
-  // until the server sends real ones and #65 settles the list.
-  placeholderAchievements: {
-    firstWin: "First win",
-    allFourHome: "All four home",
-    tenCaptures: "10 captures",
-    threeInARow: "Win 3 in a row",
-  },
   signOut: "Sign out",
   signOutFailed: "Signing out isn't working right now. Try again in a moment.",
 };
@@ -160,7 +152,6 @@ export const playerSheetMessages = {
   askToSignInWhy: " so you can start seeing your record against each other.",
   ownGuest: "You're playing as a guest, so you don't have a profile, with stats and achievements, yet.",
   ownGuestSignIn: "Sign in from the start screen to get one.",
-  achievements: (earned: number, total: number) => `${earned} of ${total} achievements`,
   recordHeading: "Your record against them",
 };
 
@@ -272,13 +263,13 @@ export const leaveMessages = {
     stay: "Stay in the lobby",
     leave: "Leave lobby",
   } satisfies LeaveText,
-  inPlay: (otherNames: string[]): LeaveText => ({
+  inPlay: (otherNames: string[], endsStreak: boolean): LeaveText => ({
     label: "Leave the game",
     button: "Leave game",
     title: "Leave this game?",
     message: "You'll forfeit. Your tokens come off the board and your seat stays empty. " + (
       otherNames.length === 1 ? `${nameList(otherNames)} wins.` : `${nameList(otherNames)} keep playing.`
-    ),
+    ) + (endsStreak ? "\nIf you're on a winning streak, it ends." : ""),
     stay: "Stay in the game",
     leave: "Leave and forfeit",
   }),

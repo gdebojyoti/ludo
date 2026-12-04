@@ -83,6 +83,12 @@ export interface GameSnapshot {
    * before the Game is won. A Guest who Left is never sent the won Game.
    */
   claimable: boolean;
+  /**
+   * The names of the Achievements the viewer's Account earned as the Game ended (ADR-0019), the newest first, sent in a
+   * later snapshot than the one that ends the Game. Empty until then, if there are none, and for a Guest or an AI Player.
+   * Never anyone else's.
+   */
+  achievements: string[];
 }
 
 /** What a Player's Standing in a won Game pays, before the Coin cap, and why it's less than it would be, if it is. */
@@ -262,6 +268,8 @@ export interface ProfileSnapshot {
   /** Its Level, from all the XP it has. */
   level: number;
   stats: Record<GameMode, ModeStats>;
+  /** The names of the Achievements it has earned, the newest first. */
+  achievements: string[];
   /** The viewer's record against it. Null on the viewer's own Profile, and for a viewer who is a Guest. */
   record: RecordAgainst | null;
 }
@@ -277,6 +285,8 @@ export interface OwnProfileSnapshot {
   /** The name of the Title it shows (ADR-0019): for now, the newest it holds. Null if it holds none. */
   title: string | null;
   stats: Record<GameMode, ModeStats>;
+  /** The names of the Achievements it has earned, the newest first. */
+  achievements: string[];
   /**
    * Its Rivals, at most `maxRivals`: those it has played the most finished Games with first, then those it played
    * most recently. AI Players and Guests are never Rivals.
@@ -439,8 +449,8 @@ export interface ServerToClientEvents {
   /**
    * The Coin balance of the Account the browser is signed in to, and all the XP it has, sent as soon as the tab
    * connects, after the Account and before its Game, and to every tab signed in to it, on every browser, whenever a Game
-   * pays it, before the Game that says what it earned. Null if they can't be read, such as while the database is down.
-   * Never sent to a Guest.
+   * pays it or it earns an Achievement, before the Game that says what it earned. Null if they can't be read, such as
+   * while the database is down. Never sent to a Guest.
    */
   balance: (balance: Prize | null) => void;
 }

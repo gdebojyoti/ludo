@@ -6,7 +6,7 @@
 //
 // The Account ID is found by the Account's email in `accounts`' own tables, which Ludo's role can't read. Who holds a
 // Title is kept only in the database, never in the repo, which is public.
-import { isTitleId, titleConfig } from "@ludo/shared";
+import { isTitleFromAchievement, isTitleId, titleConfig } from "@ludo/shared";
 
 import type { AccountStore } from "./account-store.js";
 import { createPool } from "./database.js";
@@ -20,17 +20,20 @@ export interface TitleGrantOutcome {
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** The Titles Ludo's owner can give: not those that come from Achievements. */
+const titlesToGive = Object.keys(titleConfig).filter((titleId) => isTitleId(titleId) && !isTitleFromAchievement(titleId));
+
 const usage = [
   "Usage:",
   "  npm run give-title -w @ludo/server -- <account-id> <title-id>",
   "  npm run take-back-title -w @ludo/server -- <account-id> <title-id>",
-  `Titles: ${Object.keys(titleConfig).join(", ")}`,
+  `Titles: ${titlesToGive.join(", ")}`,
 ].join("\n");
 
 /**
  * Gives the Account the Title, or takes it back, as `action` says, by the Account's ID and the Title's id in the
- * config. Refuses a Title that isn't in the config, an Account Ludo has never seen, a Title it already holds, and an
- * exclusive Title another Account holds.
+ * config. Refuses a Title that isn't in the config or comes from an Achievement, an Account Ludo has never seen, a Title
+ * it already holds, and an exclusive Title another Account holds.
  */
 export const grantTitle = async (
   accounts: AccountStore,
@@ -46,6 +49,9 @@ export const grantTitle = async (
     return taken
       ? { ok: true, message: `Took ${name} back from Account ${accountId}.` }
       : { ok: false, message: `Account ${accountId} doesn't hold ${name}, as a Title given to it.` };
+  }
+  if (isTitleFromAchievement(titleId)) {
+    return { ok: false, message: `${name} comes only from its Achievement, so it can't be given.` };
   }
   switch (await accounts.giveTitle(accountId, titleId, exclusive, now)) {
     case "given":

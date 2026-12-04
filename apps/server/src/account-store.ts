@@ -3,7 +3,15 @@
 // with an in-memory version for the server tests, so they don't need a database.
 import { randomUUID } from "node:crypto";
 
-import { isTitleId, type Earnings, type Prize, type Settings, type TitleId } from "@ludo/shared";
+import {
+  isTitleId,
+  weekLength,
+  type AchievementId,
+  type Earnings,
+  type Prize,
+  type Settings,
+  type TitleId,
+} from "@ludo/shared";
 
 import { compare } from "./game-results.js";
 
@@ -14,11 +22,13 @@ import { compare } from "./game-results.js";
 export interface LedgerEntry {
   coins: number;
   xp: number;
-  source: "signUpBonus" | "game";
+  source: "signUpBonus" | "game" | "achievement";
   /** The ID of the Game it was earned in; null for anything but a Game. */
   gameId: string | null;
   /** Whether that Game was against humans; null for anything but a Game. */
   againstHumans: boolean | null;
+  /** The id of the Achievement it was earned by; null for anything but an Achievement. */
+  achievementId: string | null;
   /** When it was recorded, as an ISO 8601 time. */
   at: string;
 }
@@ -30,6 +40,21 @@ export interface GamePay extends Prize {
   againstHumans: boolean;
   /** When the Game was won. */
   at: Date;
+}
+
+/** An Achievement to grant an Account, with what it gives. */
+export interface AchievementGrant extends Prize {
+  achievementId: AchievementId;
+  /** The Title it gives, if any. */
+  titleId: TitleId | null;
+}
+
+/** An Achievement an Account has earned. */
+export interface EarnedAchievement {
+  /** Its id in the config, or the one it had there before it was dropped. */
+  achievementId: string;
+  /** When it was granted, as an ISO 8601 time. */
+  at: string;
 }
 
 /** What an Account earned from a Game, without its balance once paid, which the store reads as it pays. */
@@ -78,6 +103,13 @@ export interface AccountStore {
    * with the balance as it is then, so a pay can be tried again when it isn't known whether the first try recorded it.
    */
   payForGame: (pay: GamePay, cap: CoinCap) => Promise<Earnings>;
+  /**
+   * Grants the Account these Achievements (ADR-0019), recording what each gives in its ledger, and its Title, as from that
+   * Achievement, and returns the ids of those granted. One it has already earned is left as it was.
+   */
+  grantAchievements: (accountId: string, grants: AchievementGrant[], at: Date) => Promise<AchievementId[]>;
+  /** The Achievements the Account has earned, the newest first, with those since dropped from the config among them. */
+  findAchievements: (accountId: string) => Promise<EarnedAchievement[]>;
   /** The Account's ledger, the oldest entry first. */
   findLedger: (accountId: string) => Promise<LedgerEntry[]>;
   /** The Account's Coin balance and all the XP it has. */
@@ -88,6 +120,11 @@ export interface AccountStore {
    * most `size` of them, and the place of the viewer's Account, if they're signed in and it's on it, even below them.
    */
   findLeaderboard: (since: Date, size: number, viewerAccountId: string | null) => Promise<Leaderboard>;
+  /**
+   * Whether the Account finished any week that ended by `weekStart`, itself the start of a week, first on the Leaderboard,
+   * or tied first.
+   */
+  hasToppedAWeek: (accountId: string, weekStart: Date) => Promise<boolean>;
   /** The ID of the Account with this Profile ref, or null if no Account has it. */
   findAccountByProfileRef: (profileRef: string) => Promise<string | null>;
   /**
@@ -101,17 +138,21 @@ export interface AccountStore {
    * waits for the first.
    */
   giveTitle: (accountId: string, titleId: TitleId, exclusive: boolean, at: Date) => Promise<GiveTitleResult>;
-  /** Takes back a Title Ludo's owner gave the Account, and says whether it held it. */
+  /**
+   * Takes back a Title Ludo's owner gave the Account, and says whether it held it. One from an Achievement is never taken
+   * back.
+   */
   takeBackTitle: (accountId: string, titleId: TitleId) => Promise<boolean>;
 }
 
 /** What giving a Title did: gave it, or why not. */
 export type GiveTitleResult = "given" | "notSeen" | "alreadyHeld" | "heldByAnother";
 
-/** A Title an Account holds, and when it was given. */
+/** A Title an Account holds, when it came, and the Achievement it's from; null if Ludo's owner gave it. */
 interface HeldTitle {
   accountId: string;
   titleId: TitleId;
+  achievementId: AchievementId | null;
   at: Date;
 }
 
@@ -135,7 +176,7 @@ export const createMemoryAccountStore = (): MemoryAccountStore => {
       if (seen.has(accountId)) return false;
       seen.set(accountId, randomUUID());
       const { coins, xp } = signUpBonus;
-      const bonus = { coins, xp, gameId: null, againstHumans: null, at: at.toISOString() };
+      const bonus = { coins, xp, gameId: null, againstHumans: null, achievementId: null, at: at.toISOString() };
       ledger.push({ accountId, source: "signUpBonus", ...bonus });
       return true;
     },
@@ -153,17 +194,26 @@ export const createMemoryAccountStore = (): MemoryAccountStore => {
       const earnings = capped(pay, earnedToday, cap.coins);
       if (earnings.coins > 0 || earnings.xp > 0) {
         const { coins, xp } = earnings;
-        ledger.push({ accountId, coins, xp, source: "game", gameId, againstHumans, at: at.toISOString() });
+        const game = { gameId, againstHumans, achievementId: null, at: at.toISOString() };
+        ledger.push({ accountId, coins, xp, source: "game", ...game });
       }
       return { ...earnings, balance: balanceOf(entriesOf(accountId)) };
     },
+    grantAchievements: async (accountId, grants, at) => {
+      const earned = achievementsIn(entriesOf(accountId)).map(({ achievementId }) => achievementId);
+      const granted = grants.filter(({ achievementId }) => !earned.includes(achievementId));
+      for (const { achievementId, coins, xp, titleId } of granted) {
+        const achievement = { gameId: null, againstHumans: null, achievementId, at: at.toISOString() };
+        ledger.push({ accountId, coins, xp, source: "achievement", ...achievement });
+        if (titleId !== null) titles.push({ accountId, titleId, achievementId, at });
+      }
+      return granted.map(({ achievementId }) => achievementId);
+    },
+    findAchievements: async (accountId) => achievementsIn(entriesOf(accountId)),
     findLedger: async (accountId) => entriesOf(accountId).map(({ accountId: _, ...entry }) => entry),
     findBalance: async (accountId) => balanceOf(entriesOf(accountId)),
     findLeaderboard: async (since, size, viewerAccountId) => {
-      // Only rows with XP, so a Game that paid only Coins doesn't make an Account look like it reached its XP later.
-      const counted = ledger.filter(({ source, againstHumans, xp, at }) => {
-        return source === "game" && againstHumans && xp > 0 && new Date(at) >= since;
-      });
+      const counted = ledger.filter((entry) => countsOnLeaderboard(entry) && new Date(entry.at) >= since);
       const weeks = new Map<string, { weekXp: number; reachedAt: string }>();
       for (const { accountId, xp, at } of counted) {
         const week = weeks.get(accountId) ?? { weekXp: 0, reachedAt: at };
@@ -187,6 +237,16 @@ export const createMemoryAccountStore = (): MemoryAccountStore => {
         own: listed.find(({ accountId }) => accountId === viewerAccountId) ?? null,
       };
     },
+    hasToppedAWeek: async (accountId, weekStart) => {
+      const past = ledger.filter((entry) => countsOnLeaderboard(entry) && new Date(entry.at) < weekStart);
+      const weeks = Map.groupBy(past, ({ at }) => Math.ceil((weekStart.getTime() - Date.parse(at)) / weekLength));
+      return [...weeks.values()].some((week) => {
+        const xpOf = (entries: LedgerEntry[]) => sum(entries.map(({ xp }) => xp));
+        const ownXp = xpOf(week.filter((entry) => entry.accountId === accountId));
+        const others = Map.groupBy(week, (entry) => entry.accountId);
+        return ownXp > 0 && [...others.values()].every((entries) => xpOf(entries) <= ownXp);
+      });
+    },
     findAccountByProfileRef: async (profileRef) => {
       return [...seen].find(([, ref]) => ref === profileRef)?.[0] ?? null;
     },
@@ -203,16 +263,26 @@ export const createMemoryAccountStore = (): MemoryAccountStore => {
       const holders = titles.filter((title) => title.titleId === titleId);
       if (holders.some((title) => title.accountId === accountId)) return "alreadyHeld";
       if (exclusive && holders.length > 0) return "heldByAnother";
-      titles.push({ accountId, titleId, at });
+      titles.push({ accountId, titleId, achievementId: null, at });
       return "given";
     },
     takeBackTitle: async (accountId, titleId) => {
       const before = titles.length;
-      titles = titles.filter((title) => title.accountId !== accountId || title.titleId !== titleId);
+      titles = titles.filter((title) => {
+        return title.accountId !== accountId || title.titleId !== titleId || title.achievementId !== null;
+      });
       return titles.length < before;
     },
     seenAccounts: () => [...seen.keys()],
   };
+};
+
+/**
+ * Whether the Leaderboard counts the ledger entry: XP from a Game against humans. A Game that paid only Coins isn't
+ * counted, so it doesn't make an Account look like it reached its XP later.
+ */
+const countsOnLeaderboard = ({ source, againstHumans, xp }: LedgerEntry) => {
+  return source === "game" && againstHumans === true && xp > 0;
 };
 
 /** The Coins earned from Games in these ledger entries since this time. */
@@ -220,12 +290,17 @@ const coinsEarnedSince = (entries: LedgerEntry[], since: Date) => {
   return sum(entries.filter((entry) => entry.source === "game" && new Date(entry.at) >= since).map(({ coins }) => coins));
 };
 
+/** The Achievements in these ledger entries, the latest recorded first. */
+const achievementsIn = (entries: LedgerEntry[]): EarnedAchievement[] => {
+  return entries.flatMap(({ achievementId, at }) => (achievementId === null ? [] : [{ achievementId, at }])).reverse();
+};
+
 /** The Coin balance and XP these ledger entries add up to. */
 const balanceOf = (entries: LedgerEntry[]): Prize => {
   return { coins: sum(entries.map(({ coins }) => coins)), xp: sum(entries.map(({ xp }) => xp)) };
 };
 
-const sum = (numbers: number[]) => numbers.reduce((total, number) => total + number, 0);
+export const sum = (numbers: number[]) => numbers.reduce((total, number) => total + number, 0);
 
 /**
  * What a Game already paid came to, from what was recorded for it, `paid`, and what its pay before the cap was, with

@@ -30,6 +30,7 @@ describe("migrating", () => {
     expect(await tablesIn("ludo")).toEqual([
       "account_settings",
       "account_titles",
+      "game_leaves",
       "game_result_players",
       "game_results",
       "ledger",

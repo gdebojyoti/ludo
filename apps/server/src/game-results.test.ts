@@ -116,6 +116,29 @@ describe.each([
     expect(await store().findResult(result.gameId)).toEqual(result);
   });
 
+  it("keeps a result with 0 Rounds, as when every other Player Left before the winner had a Turn", async () => {
+    const result = { ...aResult(), rounds: 0 };
+
+    await store().save(result);
+
+    expect(await store().findResult(result.gameId)).toEqual(result);
+  });
+
+  it("keeps each time an Account Left a Game, before the Game has a result, the first first", async () => {
+    const [luna, ginny] = [randomUUID(), randomUUID()];
+    const leave = (accountId: string, mode: GameResult["mode"], leftAt: string) => {
+      return { gameId: randomUUID(), accountId, mode, leftAt };
+    };
+    const second = leave(luna, "oneKillWin", "2026-12-01T11:00:00.000Z");
+    const first = leave(luna, "classic", "2026-12-01T10:00:00.000Z");
+    await store().saveLeave(second);
+    await store().saveLeave(first);
+    await store().saveLeave({ ...leave(ginny, "classic", "2026-12-01T10:30:00.000Z"), gameId: first.gameId });
+
+    expect(await store().findLeaves(luna)).toEqual([first, second]);
+    expect(await store().findLeaves(randomUUID())).toEqual([]);
+  });
+
   it("finds nothing for a Game it kept no result for", async () => {
     expect(await store().findResult(randomUUID())).toBeUndefined();
   });
@@ -207,6 +230,20 @@ describe.each([
       expect(await store().findRecord(ginny, luna)).toEqual({ wins: 1, losses: 2 });
       expect(await store().findRecord(luna, cho)).toEqual({ wins: 0, losses: 0 });
       expect(await store().findRecord(luna, luna)).toEqual({ wins: 0, losses: 0 });
+    });
+
+    it("finds every result it's on that counts, with all its Players, the first Game to end first", async () => {
+      const [luna, ginny] = [randomUUID(), randomUUID()];
+      const second = resultOf("2026-12-01T11:00:00.000Z", "oneKillWin", [[ginny, 1, 1, 0], [luna, 2, 0, 0]]);
+      const first = resultOf("2026-12-01T10:00:00.000Z", "classic", [[luna, 1, 3, 4], [null, 2, 1, 2], [ginny, 3, 0, 0]]);
+      const notCounted = resultOf("2026-12-01T12:00:00.000Z", "classic", [[luna, 1, 0, 4], [ginny, 2, 0, 0]]);
+      await store().save(second);
+      await store().save(first);
+      await store().save({ ...notCounted, counts: false });
+      await store().save(resultOf("2026-12-01T13:00:00.000Z", "classic", [[ginny, 1, 0, 4], [null, 2, 0, 0]]));
+
+      expect(await store().findResultsThatCount(luna)).toEqual([first, second]);
+      expect(await store().findResultsThatCount(randomUUID())).toEqual([]);
     });
 
     it("leaves the results that don't count out of its stats, Rivals and records (ADR-0018)", async () => {
