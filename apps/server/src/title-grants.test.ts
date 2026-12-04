@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 
+import { economyConfig } from "@ludo/shared";
 import { describe, expect, it } from "vitest";
 
 import { createMemoryAccountStore } from "./account-store.js";
@@ -10,7 +11,7 @@ const now = new Date("2026-12-04T10:00:00.000Z");
 /** The in-memory Account store, with these Accounts seen. */
 const storeWith = async (...accountIds: string[]) => {
   const accounts = createMemoryAccountStore();
-  for (const accountId of accountIds) await accounts.markSeen(accountId, { coins: 0, xp: 0 }, now);
+  for (const accountId of accountIds) await accounts.markSeen(accountId, { coins: 0, xp: 0 }, economyConfig, now);
   return accounts;
 };
 

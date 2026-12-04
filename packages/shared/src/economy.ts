@@ -49,6 +49,11 @@ export interface EconomyConfig {
    * again, as the database would still have it: a Cosmetic that's dropped is retired instead.
    */
   cosmetics: Record<string, CosmeticConfig>;
+  /**
+   * The ids of the Cosmetics each Level gives, by Level: only Cosmetics, never Coins, and only those that are never sold
+   * (ADR-0017). A Level that gives none is left out.
+   */
+  levelRewards: Record<number, string[]>;
 }
 
 /** The two numbers the Level curve is worked out from (ADR-0017). */
@@ -165,6 +170,22 @@ export const levelOf = (xp: number, { levelCurve }: EconomyConfig): LevelProgres
   while (xpToPass(passed + 1, levelCurve) <= xp) passed++;
   const start = xpToPass(passed, levelCurve);
   return { level: passed + 1, xpIntoLevel: xp - start, xpForNextLevel: xpToPass(passed + 1, levelCurve) - start };
+};
+
+/** A Cosmetic a Level gives. */
+export interface LevelReward {
+  level: number;
+  /** Its id in the config. */
+  cosmeticId: string;
+}
+
+/** Every reward an Account with this much XP has reached: those of its own Level, and of every Level before it. */
+export const levelRewardsReached = (xp: number, economy: EconomyConfig): LevelReward[] => {
+  const { level: reached } = levelOf(xp, economy);
+  return Object.entries(economy.levelRewards)
+    .map(([level, cosmeticIds]) => ({ level: Number(level), cosmeticIds }))
+    .filter(({ level }) => level <= reached)
+    .flatMap(({ level, cosmeticIds }) => cosmeticIds.map((cosmeticId) => ({ level, cosmeticId })));
 };
 
 /** All the XP it takes to pass this many Levels, from Level 1. */

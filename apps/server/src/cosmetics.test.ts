@@ -23,6 +23,7 @@ const economy: EconomyConfig = {
     midnight: { name: "Midnight", slot: "theme", price: 20 },
     laurels: { name: "Laurels", slot: "profileFrame", price: null },
   },
+  levelRewards: {},
 };
 
 const morning = "2026-12-04T03:00:00.000Z";

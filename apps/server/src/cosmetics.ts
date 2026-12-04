@@ -1,4 +1,5 @@
-// Cosmetics: what each Account owns and has equipped, bought with Coins from the economy config's catalogue.
+// Cosmetics: what each Account owns and has equipped, bought with Coins from the economy config's catalogue, or given by
+// its Level (ADR-0017).
 import {
   slots,
   type Acknowledgement,
@@ -17,9 +18,10 @@ import { createQueue, type Clock } from "./game-service.js";
 export const createCosmetics = (
   accounts: AccountStore,
   notifier: GameNotifier,
-  { cosmetics: catalogue }: EconomyConfig,
+  economy: EconomyConfig,
   now: Clock,
 ) => {
+  const { cosmetics: catalogue } = economy;
   // What each Account that has connected has equipped, by Account ID, so a snapshot can be made without waiting for the
   // database, and always has the latest.
   const equippedBy = new Map<string, EquippedCosmetics>();
@@ -42,6 +44,20 @@ export const createCosmetics = (
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
       console.error(`What Account ${accountId} has equipped couldn't be read:`, reason);
+    }
+  };
+
+  /**
+   * Grants the Account, as it connects, every Level reward it has reached and doesn't own yet, such as one added to the
+   * config since it was last paid. If that fails, such as while the database is down, it's logged, and they're granted the
+   * next time.
+   */
+  const grantLevelRewards = async (accountId: string): Promise<void> => {
+    try {
+      await accounts.grantLevelRewards(accountId, economy, now());
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      console.error(`The Level rewards of Account ${accountId} couldn't be granted:`, reason);
     }
   };
 
@@ -101,7 +117,7 @@ export const createCosmetics = (
     return { ok: true };
   });
 
-  return { load, shownBy, themeOf, lockerOf, buy, equip };
+  return { load, grantLevelRewards, shownBy, themeOf, lockerOf, buy, equip };
 };
 
 export type Cosmetics = ReturnType<typeof createCosmetics>;

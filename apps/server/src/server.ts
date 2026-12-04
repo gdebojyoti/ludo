@@ -113,10 +113,11 @@ export const createGameServer = (config: Config, options: GameServerOptions = {}
   identifyPlayers(io, {
     sessionCookieName: config.sessionCookieName,
     checkSession: options.checkSession,
-    markSeen: (accountId, claimGame) => accounts.markSeen(accountId, signUpBonusFor(claimGame, economy), now()),
+    markSeen: (accountId, claimGame) => accounts.markSeen(accountId, signUpBonusFor(claimGame, economy), economy, now()),
     grantAchievements: achievements.grantOnConnecting,
     findShownTitle: (accountId) => accounts.findShownTitle(accountId),
     loadCosmetics: cosmetics.load,
+    grantLevelRewards: cosmetics.grantLevelRewards,
   });
   io.on("connection", (socket) => {
     // Every command expects a reply. One sent without a callback for it would crash the server when answered,

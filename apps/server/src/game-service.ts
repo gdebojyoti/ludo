@@ -170,7 +170,7 @@ export const createGameService = (
       for (const [index, delay] of [0, ...payRetryDelays].entries()) {
         await new Promise((resolve) => setTimeout(resolve, delay));
         try {
-          return [accountId, { state: "paid", ...await accounts.payForGame(gamePay, cap) }];
+          return [accountId, { state: "paid", ...await accounts.payForGame(gamePay, cap, economy) }];
         } catch (error) {
           if (index < payRetryDelays.length) continue;
           const reason = error instanceof Error ? error.message : String(error);

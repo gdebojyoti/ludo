@@ -120,6 +120,21 @@ describe("the economy config", () => {
     },
   );
 
+  it.each(Object.entries(economyConfig.levelRewards))(
+    "gives at Level %s only Cosmetics in the catalogue that are never sold (ADR-0017)",
+    (level, cosmeticIds) => {
+      expect(Number.isInteger(Number(level)) && Number(level) >= 1).toBe(true);
+      expect(cosmeticIds.map((cosmeticId) => economyConfig.cosmetics[cosmeticId]?.price))
+        .toEqual(cosmeticIds.map(() => null));
+    },
+  );
+
+  it("gives each Cosmetic at no more than one Level", () => {
+    const given = Object.values(economyConfig.levelRewards).flat();
+
+    expect(new Set(given).size).toBe(given.length);
+  });
+
   it("sells neither Christmas nor Heritage, which are free for every Player", () => {
     expect(Object.keys(economyConfig.cosmetics).filter(isTheme)).toEqual([]);
   });

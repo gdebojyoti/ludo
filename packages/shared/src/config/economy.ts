@@ -56,4 +56,9 @@ export const economyConfig: EconomyConfig = {
     placeholderMarble: { name: "Marble", slot: "tokenFinish", price: null },
     placeholderLaurels: { name: "Laurels", slot: "profileFrame", price: null },
   },
+  // Placeholders too, until the rewards are decided. Only a Cosmetic with no price can be one.
+  levelRewards: {
+    5: ["placeholderMarble"],
+    10: ["placeholderLaurels"],
+  },
 };

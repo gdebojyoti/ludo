@@ -3,7 +3,7 @@
 import { randomUUID } from "node:crypto";
 
 import type pg from "pg";
-import type { TitleId } from "@ludo/shared";
+import { economyConfig, type EconomyConfig, type TitleId } from "@ludo/shared";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { createMemoryAccountStore, type AccountStore } from "./account-store.js";
@@ -26,6 +26,9 @@ const postgresStore = async (): Promise<StoreUnderTest> => {
 };
 
 const signUpBonus = { coins: 100, xp: 50 };
+
+// No Level gives anything, unless a test is about that.
+const economy: EconomyConfig = { ...economyConfig, levelRewards: {} };
 
 /** What a ledger entry says of where it came from, for every way but its own. */
 const noSourceIds = { gameId: null, againstHumans: null, achievementId: null, cosmeticId: null };
@@ -62,7 +65,7 @@ describe.each([
   });
 
   describe("Accounts seen", () => {
-    const markSeen = (accountId: string) => store().markSeen(accountId, signUpBonus, new Date(morning));
+    const markSeen = (accountId: string) => store().markSeen(accountId, signUpBonus, economy, new Date(morning));
 
     it("tells an Account seen for the first time from one seen before", async () => {
       const accountId = randomUUID();
@@ -105,7 +108,7 @@ describe.each([
 
     /** Pays the Account for a new Game against humans, at `at`, unless it's given. */
     const pay = (accountId: string, coins: number, xp: number, { at = morning, againstHumans = true } = {}) => {
-      return store().payForGame({ accountId, gameId: randomUUID(), againstHumans, coins, xp, at: new Date(at) }, cap);
+      return store().payForGame({ accountId, gameId: randomUUID(), againstHumans, coins, xp, at: new Date(at) }, cap, economy);
     };
 
     it("has nothing for an Account it has never paid", async () => {
@@ -120,8 +123,8 @@ describe.each([
       const [one, other] = [randomUUID(), randomUUID()];
 
       const game = { accountId, againstHumans: true, coins: 20, xp: 100, at: new Date(morning) };
-      await store().payForGame({ ...game, gameId: one }, cap);
-      await store().payForGame({ ...game, gameId: other, againstHumans: false, coins: 0, xp: 30, at: new Date(noon) }, cap);
+      await store().payForGame({ ...game, gameId: one }, cap, economy);
+      await store().payForGame({ ...game, gameId: other, againstHumans: false, coins: 0, xp: 30, at: new Date(noon) }, cap, economy);
 
       expect(await store().findLedger(accountId)).toEqual([
         { coins: 20, xp: 100, source: "game", ...noSourceIds, gameId: one, againstHumans: true, at: morning },
@@ -176,7 +179,7 @@ describe.each([
 
     it("doesn't count the Sign-up bonus towards the cap, but does in the balance", async () => {
       const accountId = randomUUID();
-      await store().markSeen(accountId, signUpBonus, new Date(morning));
+      await store().markSeen(accountId, signUpBonus, economy, new Date(morning));
 
       expect(await pay(accountId, 40, 100)).toEqual({
         coins: 40,
@@ -217,9 +220,9 @@ describe.each([
     it("pays an Account for a Game once, and paying it again says what the first pay recorded", async () => {
       const accountId = randomUUID();
       const game = { accountId, gameId: randomUUID(), againstHumans: true, coins: 20, xp: 100, at: new Date(morning) };
-      const first = await store().payForGame(game, cap);
+      const first = await store().payForGame(game, cap, economy);
 
-      expect(await store().payForGame(game, cap)).toEqual(first);
+      expect(await store().payForGame(game, cap, economy)).toEqual(first);
       expect(await store().findBalance(accountId)).toEqual({ coins: 20, xp: 100 });
     });
 
@@ -227,9 +230,9 @@ describe.each([
       const accountId = randomUUID();
       await pay(accountId, 40, 100);
       const game = { accountId, gameId: randomUUID(), againstHumans: true, coins: 20, xp: 100, at: new Date(morning) };
-      await store().payForGame(game, cap);
+      await store().payForGame(game, cap, economy);
 
-      expect(await store().payForGame(game, cap)).toEqual({
+      expect(await store().payForGame(game, cap, economy)).toEqual({
         coins: 10,
         xp: 100,
         coinsHeldBack: 10,
@@ -262,7 +265,7 @@ describe.each([
     /** A new Account, seen this week, with no XP besides what it's paid in it. */
     const newAccount = async () => {
       const accountId = randomUUID();
-      await store().markSeen(accountId, { coins: 0, xp: 0 }, since);
+      await store().markSeen(accountId, { coins: 0, xp: 0 }, economy, since);
       return accountId;
     };
 
@@ -272,7 +275,7 @@ describe.each([
      */
     const pay = (accountId: string, xp: number, { hours = 1, againstHumans = true, coins = 0 } = {}) => {
       const at = new Date(since.getTime() + hours * hour);
-      return store().payForGame({ accountId, gameId: randomUUID(), againstHumans, coins, xp, at }, cap);
+      return store().payForGame({ accountId, gameId: randomUUID(), againstHumans, coins, xp, at }, cap, economy);
     };
 
     const leaderboard = (size = 50, viewer: string | null = null) => store().findLeaderboard(since, size, viewer);
@@ -393,15 +396,15 @@ describe.each([
     /** A new Account, seen, with nothing from its Sign-up bonus. */
     const seenAccount = async () => {
       const accountId = randomUUID();
-      await store().markSeen(accountId, { coins: 0, xp: 0 }, new Date(morning));
+      await store().markSeen(accountId, { coins: 0, xp: 0 }, economy, new Date(morning));
       return accountId;
     };
 
     it("records each with what it gives, and its Title, as from it, the newest found first", async () => {
       const luna = await seenAccount();
 
-      expect(await store().grantAchievements(luna, [firstWin], new Date(morning))).toEqual(["firstWin"]);
-      expect(await store().grantAchievements(luna, [legend], new Date(noon))).toEqual(["ludoLegend"]);
+      expect(await store().grantAchievements(luna, [firstWin], economy, new Date(morning))).toEqual(["firstWin"]);
+      expect(await store().grantAchievements(luna, [legend], economy, new Date(noon))).toEqual(["ludoLegend"]);
 
       const fromAchievement = { ...noSourceIds, source: "achievement" };
       expect((await store().findLedger(luna)).slice(1)).toEqual([
@@ -417,15 +420,15 @@ describe.each([
 
     it("grants each once, leaving one already earned as it was", async () => {
       const luna = await seenAccount();
-      await store().grantAchievements(luna, [firstWin], new Date(morning));
+      await store().grantAchievements(luna, [firstWin], economy, new Date(morning));
 
-      expect(await store().grantAchievements(luna, [firstWin, legend], new Date(noon))).toEqual(["ludoLegend"]);
+      expect(await store().grantAchievements(luna, [firstWin, legend], economy, new Date(noon))).toEqual(["ludoLegend"]);
       expect(await store().findBalance(luna)).toEqual({ coins: 50, xp: 600 });
     });
 
     it("grants one only once when it's granted twice at the same moment", async () => {
       const luna = await seenAccount();
-      const grant = () => store().grantAchievements(luna, [firstWin, legend], new Date(morning));
+      const grant = () => store().grantAchievements(luna, [firstWin, legend], economy, new Date(morning));
 
       const granted = await Promise.all([grant(), grant()]);
 
@@ -435,15 +438,15 @@ describe.each([
 
     it("keeps each Account's apart from the others'", async () => {
       const [luna, ginny] = [await seenAccount(), await seenAccount()];
-      await store().grantAchievements(luna, [firstWin], new Date(morning));
+      await store().grantAchievements(luna, [firstWin], economy, new Date(morning));
 
       expect(await store().findAchievements(ginny)).toEqual([]);
-      expect(await store().grantAchievements(ginny, [firstWin], new Date(morning))).toEqual(["firstWin"]);
+      expect(await store().grantAchievements(ginny, [firstWin], economy, new Date(morning))).toEqual(["firstWin"]);
     });
 
     it("never takes back a Title one gave", async () => {
       const luna = await seenAccount();
-      await store().grantAchievements(luna, [legend], new Date(morning));
+      await store().grantAchievements(luna, [legend], economy, new Date(morning));
 
       expect(await store().takeBackTitle(luna, "ludoLegend")).toBe(false);
       expect(await store().findShownTitle(luna)).toBe("ludoLegend");
@@ -451,10 +454,10 @@ describe.each([
 
     it("doesn't count the Coins of one towards the Coin cap", async () => {
       const luna = await seenAccount();
-      await store().grantAchievements(luna, [legend], new Date(morning));
+      await store().grantAchievements(luna, [legend], economy, new Date(morning));
       const game = { accountId: luna, gameId: randomUUID(), againstHumans: true, coins: 40, xp: 0, at: new Date(noon) };
 
-      expect(await store().payForGame(game, { coins: 50, since: new Date(dayStart) })).toMatchObject({
+      expect(await store().payForGame(game, { coins: 50, since: new Date(dayStart) }, economy)).toMatchObject({
         coins: 40,
         coinCapLeft: 10,
       });
@@ -511,7 +514,7 @@ describe.each([
     /** A new Account, seen, with 100 Coins and 50 XP. */
     const seenAccount = async () => {
       const accountId = randomUUID();
-      await store().markSeen(accountId, signUpBonus, new Date(morning));
+      await store().markSeen(accountId, signUpBonus, economy, new Date(morning));
       return accountId;
     };
 
@@ -531,8 +534,8 @@ describe.each([
         { coins: -70, ...spent, cosmeticId: "owl", at: noon },
       ]);
       expect(await store().findOwnedCosmetics(luna)).toEqual([
-        { cosmeticId: "vines", source: "bought", at: morning },
-        { cosmeticId: "owl", source: "bought", at: noon },
+        { cosmeticId: "vines", source: "bought", level: null, at: morning },
+        { cosmeticId: "owl", source: "bought", level: null, at: noon },
       ]);
       expect(await store().findOwnedCosmetics(await seenAccount())).toEqual([]);
     });
@@ -561,7 +564,7 @@ describe.each([
       await buy(luna, "owl", 60);
 
       const pay = { accountId: luna, gameId: randomUUID(), againstHumans: true, coins: 20, xp: 0, at: new Date(noon) };
-      const earnings = await store().payForGame(pay, { coins: 50, since: new Date(dayStart) });
+      const earnings = await store().payForGame(pay, { coins: 50, since: new Date(dayStart) }, economy);
 
       expect(earnings).toMatchObject({ coins: 20, coinCapLeft: 30, balance: { coins: 60 } });
     });
@@ -590,6 +593,83 @@ describe.each([
     });
   });
 
+  describe("Level rewards (ADR-0017)", () => {
+    // A Level for every 100 XP.
+    const withRewards: EconomyConfig = {
+      ...economy,
+      levelCurve: { base: 100, growth: 0 },
+      levelRewards: { 1: ["raven"], 2: ["marble"], 3: ["laurels", "owl"] },
+    };
+    const raven = { cosmeticId: "raven", source: "level", level: 1, at: morning };
+    const marble = { cosmeticId: "marble", source: "level", level: 2, at: noon };
+
+    /** A new Account, seen, with 100 Coins and 50 XP, at Level 1. */
+    const seenAccount = async () => {
+      const accountId = randomUUID();
+      await store().markSeen(accountId, signUpBonus, withRewards, new Date(morning));
+      return accountId;
+    };
+
+    const gameWith = (accountId: string, xp: number) => {
+      return { accountId, gameId: randomUUID(), againstHumans: true, coins: 0, xp, at: new Date(noon) };
+    };
+    const cap = { coins: 50, since: new Date(dayStart) };
+
+    it("come with the Sign-up bonus, a Game's pay and an Achievement, each as from its Level", async () => {
+      const luna = await seenAccount();
+      expect(await store().findOwnedCosmetics(luna)).toEqual([raven]);
+
+      await store().payForGame(gameWith(luna, 50), cap, withRewards);
+      expect(await store().findOwnedCosmetics(luna)).toEqual([raven, marble]);
+
+      const firstWin = { achievementId: "firstWin" as const, coins: 0, xp: 100, titleId: null };
+      await store().grantAchievements(luna, [firstWin], withRewards, new Date(noon));
+      expect(await store().findOwnedCosmetics(luna)).toEqual([
+        raven,
+        { cosmeticId: "laurels", source: "level", level: 3, at: noon },
+        marble,
+        { cosmeticId: "owl", source: "level", level: 3, at: noon },
+      ]);
+    });
+
+    it("can be granted later, for the XP the Account already has", async () => {
+      const luna = await seenAccount();
+      await store().payForGame(gameWith(luna, 50), cap, economy);
+      expect(await store().findOwnedCosmetics(luna)).toEqual([raven]);
+
+      await store().grantLevelRewards(luna, withRewards, new Date(noon));
+
+      expect(await store().findOwnedCosmetics(luna)).toEqual([raven, marble]);
+    });
+
+    it("leave a Cosmetic the Account already owns as it was", async () => {
+      const luna = await seenAccount();
+      await store().buyCosmetic(luna, "marble", 10, new Date(morning));
+
+      await store().payForGame(gameWith(luna, 50), cap, withRewards);
+      await store().grantLevelRewards(luna, withRewards, new Date(noon));
+
+      expect(await store().findOwnedCosmetics(luna)).toEqual([
+        { cosmeticId: "marble", source: "bought", level: null, at: morning },
+        raven,
+      ]);
+    });
+
+    it("count the XP of a Game and an Achievement paid at the same moment together", async () => {
+      const luna = await seenAccount();
+      const legend = { achievementId: "ludoLegend" as const, coins: 0, xp: 75, titleId: null };
+
+      // Neither reaches Level 3, at 200 XP, without the other.
+      await Promise.all([
+        store().payForGame(gameWith(luna, 75), cap, withRewards),
+        store().grantAchievements(luna, [legend], withRewards, new Date(noon)),
+      ]);
+
+      const owned = await store().findOwnedCosmetics(luna);
+      expect(owned.map(({ cosmeticId }) => cosmeticId)).toEqual(["raven", "laurels", "marble", "owl"]);
+    });
+  });
+
   describe("Titles (ADR-0019)", () => {
     // Every Title given in a test, taken back after it, as the store is shared and an exclusive one has one holder.
     let given: Array<[accountId: string, titleId: TitleId]> = [];
@@ -602,7 +682,7 @@ describe.each([
     /** A new Account, seen. */
     const seenAccount = async () => {
       const accountId = randomUUID();
-      await store().markSeen(accountId, signUpBonus, new Date(morning));
+      await store().markSeen(accountId, signUpBonus, economy, new Date(morning));
       return accountId;
     };
 
@@ -629,7 +709,7 @@ describe.each([
       const accountId = randomUUID();
 
       expect(await give(accountId, "elPresidente")).toBe("notSeen");
-      await store().markSeen(accountId, signUpBonus, new Date(morning));
+      await store().markSeen(accountId, signUpBonus, economy, new Date(morning));
       expect(await give(accountId, "elPresidente")).toBe("given");
       expect(await give(accountId, "elPresidente")).toBe("alreadyHeld");
       expect(await store().findShownTitle(accountId)).toBe("elPresidente");
@@ -667,5 +747,30 @@ describe.each([
     it("takes back nothing from an Account that doesn't hold the Title", async () => {
       expect(await store().takeBackTitle(await seenAccount(), "elPresidente")).toBe(false);
     });
+  });
+});
+
+describe("the Account store in Postgres", () => {
+  let pool: pg.Pool | undefined;
+
+  afterEach(async () => {
+    await pool?.end();
+  });
+
+  it("records neither a Game's pay nor its Level rewards when one of them fails", async () => {
+    pool = createTestPool();
+    const store = createPostgresAccountStore(pool);
+    // One never seen can own nothing, so its reward fails.
+    const accountId = randomUUID();
+    const game = { accountId, gameId: randomUUID(), againstHumans: true, coins: 5, xp: 50, at: new Date(noon) };
+
+    const pay = store.payForGame(
+      game,
+      { coins: 50, since: new Date(dayStart) },
+      { ...economy, levelRewards: { 1: ["raven"] } },
+    );
+
+    await expect(pay).rejects.toThrow("account_cosmetics");
+    expect(await store.findLedger(accountId)).toEqual([]);
   });
 });

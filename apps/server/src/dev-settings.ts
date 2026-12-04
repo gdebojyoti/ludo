@@ -66,10 +66,10 @@ export const withDevPay = (accounts: AccountStore, { payDelay, failingAccountId 
   if (payDelay === 0 && failingAccountId === null) return accounts;
   return {
     ...accounts,
-    payForGame: async (gamePay, cap) => {
+    payForGame: async (gamePay, ...others) => {
       await new Promise((resolve) => setTimeout(resolve, payDelay));
       if (gamePay.accountId === failingAccountId) throw new Error("DEV_FAILING_ACCOUNT_ID says this Account's pay fails");
-      return accounts.payForGame(gamePay, cap);
+      return accounts.payForGame(gamePay, ...others);
     },
   };
 };

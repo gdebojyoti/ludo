@@ -54,7 +54,7 @@ export const createAchievements = (
       return { achievementId, coins: reward.coins, xp: reward.xp, titleId: title ?? null };
     });
     // None if another connection, or another Game, granted them at the same moment.
-    return (await accounts.grantAchievements(accountId, grants, at)).length > 0;
+    return (await accounts.grantAchievements(accountId, grants, economy, at)).length > 0;
   };
 
   /** Sends every tab signed in to the Account its balance, or logs that it couldn't be read. */
