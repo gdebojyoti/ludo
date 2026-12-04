@@ -48,12 +48,17 @@ export interface AccountCheck {
   findShownTitle: (accountId: string) => Promise<TitleId | null>;
   /** Reads what the Account has equipped, for the snapshots it's in. It never fails: what couldn't be read isn't shown. */
   loadCosmetics: (accountId: string) => Promise<void>;
+  /**
+   * Grants the Account the Level rewards it has reached and doesn't own yet (ADR-0017). It never fails: what couldn't be
+   * granted is the next time.
+   */
+  grantLevelRewards: (accountId: string) => Promise<void>;
 }
 
 /**
  * Issues a player ID to every browser that connects without one, and gives every socket its Player's ID as
  * `socket.data.playerId`, and the Account its browser is signed in to as `socket.data.account`, recording that Ludo has
- * seen it, and granting it the Achievements it meets.
+ * seen it, and granting it the Achievements it meets and the Level rewards it has reached.
  */
 export const identifyPlayers = (io: Server<any, any, any, PlayerData>, accountCheck: AccountCheck) => {
   // The browser only sends a new cookie back from its next request, so the connection opened by this
@@ -84,9 +89,11 @@ export const identifyPlayers = (io: Server<any, any, any, PlayerData>, accountCh
  */
 const findAccount = async (
   request: IncomingMessage,
-  { sessionCookieName, checkSession, markSeen, grantAchievements, findShownTitle, loadCosmetics }: AccountCheck,
+  accountCheck: AccountCheck,
   claimGame: boolean,
 ): Promise<PlayerAccount | null> => {
+  const { sessionCookieName, checkSession, markSeen, grantAchievements, grantLevelRewards } = accountCheck;
+  const { findShownTitle, loadCosmetics } = accountCheck;
   const token = sessionTokenIn(request.headers.cookie, sessionCookieName);
   if (!token || !checkSession) return null;
   try {
@@ -97,6 +104,7 @@ const findAccount = async (
     const [titleId] = await Promise.all([
       shownTitleOf(sessionAccount.accountId, findShownTitle),
       loadCosmetics(sessionAccount.accountId),
+      grantLevelRewards(sessionAccount.accountId),
     ]);
     return toPlayerAccount(sessionAccount, titleId);
   } catch (error) {

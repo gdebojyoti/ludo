@@ -5,8 +5,10 @@ import { randomUUID } from "node:crypto";
 
 import {
   isTitleId,
+  levelRewardsReached,
   weekLength,
   type AchievementId,
+  type EconomyConfig,
   type Earnings,
   type EquippedCosmetics,
   type Prize,
@@ -65,8 +67,10 @@ export interface EarnedAchievement {
 export interface OwnedCosmetic {
   /** Its id in the config, or the one it had there before it was dropped. */
   cosmeticId: string;
-  /** How it came: bought with Coins. */
-  source: "bought";
+  /** How it came: bought with Coins, or given by a Level. */
+  source: "bought" | "level";
+  /** The Level that gave it; null for anything but a Level. */
+  level: number | null;
   /** When it came, as an ISO 8601 time. */
   at: string;
 }
@@ -105,13 +109,17 @@ export interface Leaderboard {
   own: LeaderboardPlace | null;
 }
 
+/**
+ * What Ludo keeps of the Accounts it has seen. Whatever pays an Account XP takes the economy config, and grants it, in the
+ * same transaction, every Level reward it has reached and doesn't own yet (ADR-0017).
+ */
 export interface AccountStore {
   /**
    * Records that Ludo has seen the Account, and says whether this is the first time, wherever the Account was created.
    * The first time, it records the Sign-up bonus with it, so it's given once. Of two calls at the same moment for an
    * Account not yet seen, only one says it's the first.
    */
-  markSeen: (accountId: string, signUpBonus: Prize, at: Date) => Promise<boolean>;
+  markSeen: (accountId: string, signUpBonus: Prize, economy: EconomyConfig, at: Date) => Promise<boolean>;
   /** The settings the Account has changed, latest change to each winning. Those it never changed are left out. */
   findSettings: (accountId: string) => Promise<Partial<Settings>>;
   /** Keeps a change to some of the Account's settings, the others as they were, and returns them all. */
@@ -122,12 +130,19 @@ export interface AccountStore {
    * as if one after the other. A second pay for the same Game records nothing more, and returns what the first recorded,
    * with the balance as it is then, so a pay can be tried again when it isn't known whether the first try recorded it.
    */
-  payForGame: (pay: GamePay, cap: CoinCap) => Promise<Earnings>;
+  payForGame: (pay: GamePay, cap: CoinCap, economy: EconomyConfig) => Promise<Earnings>;
   /**
    * Grants the Account these Achievements (ADR-0019), recording what each gives in its ledger, and its Title, as from that
    * Achievement, and returns the ids of those granted. One it has already earned is left as it was.
    */
-  grantAchievements: (accountId: string, grants: AchievementGrant[], at: Date) => Promise<AchievementId[]>;
+  grantAchievements: (
+    accountId: string,
+    grants: AchievementGrant[],
+    economy: EconomyConfig,
+    at: Date,
+  ) => Promise<AchievementId[]>;
+  /** Grants the Account every Level reward it has reached and doesn't own yet, as from its Level. */
+  grantLevelRewards: (accountId: string, economy: EconomyConfig, at: Date) => Promise<void>;
   /** The Achievements the Account has earned, the newest first, with those since dropped from the config among them. */
   findAchievements: (accountId: string) => Promise<EarnedAchievement[]>;
   /** The Account's ledger, the oldest entry first. */
@@ -209,13 +224,20 @@ export const createMemoryAccountStore = (): MemoryAccountStore => {
   const owns = (accountId: string, cosmeticId: string) => {
     return cosmetics.some((cosmetic) => cosmetic.accountId === accountId && cosmetic.cosmeticId === cosmeticId);
   };
+  const grantLevelRewards = (accountId: string, economy: EconomyConfig, at: Date) => {
+    for (const { level, cosmeticId } of levelRewardsReached(balanceOf(entriesOf(accountId)).xp, economy)) {
+      if (owns(accountId, cosmeticId)) continue;
+      cosmetics.push({ accountId, cosmeticId, source: "level", level, at: at.toISOString() });
+    }
+  };
 
   return {
-    markSeen: async (accountId, signUpBonus, at) => {
+    markSeen: async (accountId, signUpBonus, economy, at) => {
       if (seen.has(accountId)) return false;
       seen.set(accountId, randomUUID());
       const { coins, xp } = signUpBonus;
       ledger.push({ accountId, coins, xp, source: "signUpBonus", ...noSourceIds, at: at.toISOString() });
+      grantLevelRewards(accountId, economy, at);
       return true;
     },
     findSettings: async (accountId) => ({ ...settings.get(accountId) }),
@@ -224,7 +246,7 @@ export const createMemoryAccountStore = (): MemoryAccountStore => {
       settings.set(accountId, changedSettings);
       return { ...changedSettings };
     },
-    payForGame: async (pay, cap) => {
+    payForGame: async (pay, cap, economy) => {
       const { accountId, gameId, againstHumans, at } = pay;
       const earnedToday = coinsEarnedSince(entriesOf(accountId), cap.since);
       const paid = entriesOf(accountId).find((entry) => entry.gameId === gameId);
@@ -235,9 +257,10 @@ export const createMemoryAccountStore = (): MemoryAccountStore => {
         const game = { ...noSourceIds, gameId, againstHumans, at: at.toISOString() };
         ledger.push({ accountId, coins, xp, source: "game", ...game });
       }
+      grantLevelRewards(accountId, economy, at);
       return { ...earnings, balance: balanceOf(entriesOf(accountId)) };
     },
-    grantAchievements: async (accountId, grants, at) => {
+    grantAchievements: async (accountId, grants, economy, at) => {
       const earned = achievementsIn(entriesOf(accountId)).map(({ achievementId }) => achievementId);
       const granted = grants.filter(({ achievementId }) => !earned.includes(achievementId));
       for (const { achievementId, coins, xp, titleId } of granted) {
@@ -245,8 +268,10 @@ export const createMemoryAccountStore = (): MemoryAccountStore => {
         ledger.push({ accountId, coins, xp, source: "achievement", ...achievement });
         if (titleId !== null) titles.push({ accountId, titleId, achievementId, at });
       }
+      grantLevelRewards(accountId, economy, at);
       return granted.map(({ achievementId }) => achievementId);
     },
+    grantLevelRewards: async (accountId, economy, at) => grantLevelRewards(accountId, economy, at),
     findAchievements: async (accountId) => achievementsIn(entriesOf(accountId)),
     findLedger: async (accountId) => entriesOf(accountId).map(({ accountId: _, ...entry }) => entry),
     findBalance: async (accountId) => balanceOf(entriesOf(accountId)),
@@ -316,7 +341,7 @@ export const createMemoryAccountStore = (): MemoryAccountStore => {
       if (balanceOf(entriesOf(accountId)).coins < price) return { result: "notEnoughCoins" };
       const paidFor = { ...noSourceIds, cosmeticId, at: at.toISOString() };
       ledger.push({ accountId, coins: -price, xp: 0, source: "cosmetic", ...paidFor });
-      cosmetics.push({ accountId, cosmeticId, source: "bought", at: at.toISOString() });
+      cosmetics.push({ accountId, cosmeticId, source: "bought", level: null, at: at.toISOString() });
       return { result: "bought", balance: balanceOf(entriesOf(accountId)) };
     },
     findOwnedCosmetics: async (accountId) => {

@@ -23,6 +23,7 @@ const economy: EconomyConfig = {
   signUpBonus: { coins: 100, xp: 50 },
   claimExtra: { coins: 60, xp: 250 },
   cosmetics: {},
+  levelRewards: {},
   levelCurve: { base: 200, growth: 0 },
 };
 

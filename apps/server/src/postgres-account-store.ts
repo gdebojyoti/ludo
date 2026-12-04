@@ -2,8 +2,10 @@
 // `account_cosmetics` and `equipped_cosmetics` tables.
 import {
   isTitleId,
+  levelRewardsReached,
   weekLength,
   type AchievementId,
+  type EconomyConfig,
   type EquippedCosmetics,
   type Prize,
   type Settings,
@@ -31,6 +33,13 @@ interface LedgerRow {
   created_at: Date;
 }
 
+interface CosmeticRow {
+  cosmetic_id: string;
+  source: OwnedCosmetic["source"];
+  level: number | null;
+  obtained_at: Date;
+}
+
 interface LeaderboardRow {
   account_id: string;
   profile_ref: string;
@@ -51,7 +60,7 @@ const countsOnLeaderboard = "source = 'game' AND against_humans AND xp > 0";
 
 export const createPostgresAccountStore = (pool: pg.Pool): AccountStore => {
   return {
-    markSeen: (accountId, signUpBonus, at) => inTransaction(pool, async (client) => {
+    markSeen: (accountId, signUpBonus, economy, at) => inTransaction(pool, async (client) => {
       // The Account ID is the primary key, so of two inserts at the same moment, only one adds a row, and only it
       // returns one. The other waits for its transaction to end first.
       const { rowCount } = await client.query(
@@ -63,6 +72,7 @@ export const createPostgresAccountStore = (pool: pg.Pool): AccountStore => {
         "INSERT INTO ledger (account_id, coins, xp, source, created_at) VALUES ($1, $2, $3, 'signUpBonus', $4)",
         [accountId, signUpBonus.coins, signUpBonus.xp, at],
       );
+      await grantLevelRewards(client, accountId, signUpBonus.xp, economy, at);
       return true;
     }),
     findSettings: async (accountId) => {
@@ -83,7 +93,7 @@ export const createPostgresAccountStore = (pool: pg.Pool): AccountStore => {
       );
       return row?.settings ?? {};
     },
-    payForGame: (pay, cap) => inTransaction(pool, async (client) => {
+    payForGame: (pay, cap, economy) => inTransaction(pool, async (client) => {
       // So a second Game paid at the same moment waits, and then counts this one's Coins towards the cap.
       await lockAccount(client, pay.accountId);
       const { rows: [row] } = await client.query<{ earned: number }>(
@@ -109,9 +119,13 @@ export const createPostgresAccountStore = (pool: pg.Pool): AccountStore => {
         );
       }
       // Read in the transaction, under the lock, so it has this Game's row, and no Game's paid after it.
-      return { ...earnings, balance: await balanceOf(client, pay.accountId) };
+      const balance = await balanceOf(client, pay.accountId);
+      await grantLevelRewards(client, pay.accountId, balance.xp, economy, pay.at);
+      return { ...earnings, balance };
     }),
-    grantAchievements: (accountId, grants, at) => inTransaction(pool, async (client) => {
+    grantAchievements: (accountId, grants, economy, at) => inTransaction(pool, async (client) => {
+      // So with a Game paid at the same moment, whichever is second counts the XP of both towards the Account's Level.
+      await lockAccount(client, accountId);
       const granted: AchievementId[] = [];
       for (const { achievementId, coins, xp, titleId } of grants) {
         // The index on an Account's Achievements is unique, so of two grants of one at the same moment, only one adds a
@@ -131,8 +145,12 @@ export const createPostgresAccountStore = (pool: pg.Pool): AccountStore => {
           [accountId, titleId, achievementId, at],
         );
       }
+      await grantLevelRewards(client, accountId, (await balanceOf(client, accountId)).xp, economy, at);
       return granted;
     }),
+    grantLevelRewards: async (accountId, economy, at) => {
+      await grantLevelRewards(pool, accountId, (await balanceOf(pool, accountId)).xp, economy, at);
+    },
     findAchievements: async (accountId) => {
       const { rows } = await pool.query<{ achievement_id: string; created_at: Date }>(
         `SELECT achievement_id, created_at FROM ledger
@@ -263,12 +281,14 @@ export const createPostgresAccountStore = (pool: pg.Pool): AccountStore => {
       return { result: "bought", balance: await balanceOf(client, accountId) };
     }),
     findOwnedCosmetics: async (accountId) => {
-      const { rows } = await pool.query<{ cosmetic_id: string; source: OwnedCosmetic["source"]; obtained_at: Date }>(
-        `SELECT cosmetic_id, source, obtained_at FROM account_cosmetics
+      const { rows } = await pool.query<CosmeticRow>(
+        `SELECT cosmetic_id, source, level, obtained_at FROM account_cosmetics
          WHERE account_id = $1 ORDER BY obtained_at, cosmetic_id COLLATE "C"`,
         [accountId],
       );
-      return rows.map((row) => ({ cosmeticId: row.cosmetic_id, source: row.source, at: row.obtained_at.toISOString() }));
+      return rows.map(({ cosmetic_id: cosmeticId, source, level, obtained_at: at }) => {
+        return { cosmeticId, source, level, at: at.toISOString() };
+      });
     },
     findEquippedCosmetics: (accountId) => equippedBy(pool, accountId),
     equipCosmetic: (accountId, slot, cosmeticId) => inTransaction(pool, async (client) => {
@@ -294,6 +314,29 @@ export const createPostgresAccountStore = (pool: pg.Pool): AccountStore => {
  */
 const lockAccount = async (client: pg.PoolClient, accountId: string) => {
   await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))", [accountId]);
+};
+
+/**
+ * Grants the Account, with this much XP, every Level reward it has reached and doesn't own yet, through the pool, or
+ * through one connection in a transaction.
+ */
+const grantLevelRewards = async (
+  db: pg.Pool | pg.PoolClient,
+  accountId: string,
+  xp: number,
+  economy: EconomyConfig,
+  at: Date,
+) => {
+  const rewards = levelRewardsReached(xp, economy);
+  if (rewards.length === 0) return;
+  // `unnest` turns the two lists into rows, one for each reward, so they're all added at once. One already owned is
+  // left as it was.
+  await db.query(
+    `INSERT INTO account_cosmetics (account_id, cosmetic_id, source, level, obtained_at)
+     SELECT $1, cosmetic_id, 'level', level, $4 FROM unnest($2::text[], $3::integer[]) AS reward (cosmetic_id, level)
+     ON CONFLICT (account_id, cosmetic_id) DO NOTHING`,
+    [accountId, rewards.map(({ cosmeticId }) => cosmeticId), rewards.map(({ level }) => level), at],
+  );
 };
 
 /** What the Account has equipped, read through the pool, or through one connection in a transaction. */
