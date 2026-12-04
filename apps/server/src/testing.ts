@@ -8,23 +8,25 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { NodeWebSocket } from "engine.io-client";
 import { io, type Socket } from "socket.io-client";
-import type {
-  AccountSnapshot,
-  Acknowledgement,
-  ClientToServerEvents,
-  GameMode,
-  GameSnapshot,
-  HandshakeAuth,
-  LeaderboardSnapshot,
-  OwnProfileSnapshot,
-  ProfileOf,
-  ProfileSnapshot,
-  Prize,
-  ServerToClientEvents,
-  Settings,
+import {
+  titleConfig,
+  type AccountSnapshot,
+  type Acknowledgement,
+  type ClientToServerEvents,
+  type GameMode,
+  type GameSnapshot,
+  type HandshakeAuth,
+  type LeaderboardSnapshot,
+  type OwnProfileSnapshot,
+  type ProfileOf,
+  type ProfileSnapshot,
+  type Prize,
+  type ServerToClientEvents,
+  type Settings,
+  type TitleId,
 } from "@ludo/shared";
 
-import { createMemoryAccountStore, type LedgerEntry } from "./account-store.js";
+import { createMemoryAccountStore, type GiveTitleResult, type LedgerEntry } from "./account-store.js";
 import type { Config } from "./config.js";
 import type { DebugGames } from "./debug-games.js";
 import { devSettingsOff } from "./dev-settings.js";
@@ -169,6 +171,8 @@ export interface TestServer {
   seenAccounts: () => string[];
   /** The ledger of the Account with this ID, the oldest entry first. */
   ledger: (accountId: string) => Promise<LedgerEntry[]>;
+  /** Gives the Account with this ID a Title, as Ludo's owner does, at this time. */
+  giveTitle: (accountId: string, titleId: TitleId, at: Date) => Promise<GiveTitleResult>;
   close: () => Promise<void>;
   /**
    * Closes the server and starts a new one, with its random choices scripted to be these numbers in turn, then 0, and
@@ -393,6 +397,9 @@ export const startServer = async (
   const seenAccounts = () => accountStore.seenAccounts();
 
   const ledger = (accountId: string) => accountStore.findLedger(accountId);
+  const giveTitle = (accountId: string, titleId: TitleId, at: Date) => {
+    return accountStore.giveTitle(accountId, titleId, titleConfig[titleId].exclusive, at);
+  };
 
   const debugGames = async () => {
     const response = await fetch(`${url}/debug/games`);
@@ -423,6 +430,7 @@ export const startServer = async (
     gameResults,
     seenAccounts,
     ledger,
+    giveTitle,
     debugGames,
     close,
     restartWithRandomNumbers,

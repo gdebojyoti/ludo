@@ -183,6 +183,11 @@ export interface SnapshotPlayer {
   away: boolean;
   /** Whether the Player is signed in to an Account, rather than a Guest or an AI Player. Never which Account. */
   signedIn: boolean;
+  /**
+   * The name of the Title their Account shows (ADR-0019), as it was when they entered the Game or signed in to it; null
+   * for a Guest, an AI Player, or an Account with no Title.
+   */
+  title: string | null;
 }
 
 /** One of the Seats at the Board, as every Player sees it. */
@@ -200,6 +205,11 @@ export interface SnapshotSeat {
   signedIn: boolean;
   /** Whether the Seat's Player is an AI Player, who joined over MCP (ADR-0008). False for an empty Seat. */
   aiPlayer: boolean;
+  /**
+   * The name of the Title the Seat's Player's Account shows (ADR-0019), kept if they Leave it, as their Player name is;
+   * null for a Guest, an AI Player, an Account with no Title, or an empty Seat.
+   */
+  title: string | null;
   /** Where each of the Seat's Tokens is. An empty Seat has none. */
   tokens: TokenPosition[];
   /**
@@ -223,7 +233,10 @@ export type PlayerInGame = { seat: Seat } | { player: number };
 /** Whose Profile to open: a Player in the viewer's newest Game, or the Account with a Profile ref from the Leaderboard. */
 export type ProfileOf = PlayerInGame | { profileRef: string };
 
-/** An Account's stats in one Game mode, from the results of the Games it finished in it, those it Left included. */
+/**
+ * An Account's stats in one Game mode, from the results of the Games it finished in it that count (ADR-0018), those it
+ * Left included.
+ */
 export interface ModeStats {
   played: number;
   won: number;
@@ -234,8 +247,8 @@ export interface ModeStats {
 }
 
 /**
- * One Account's record against another, from the finished Games they both played, as Accounts: a win for each such
- * Game the one won, and a loss for each the other won. A Game a third Player won counts as neither.
+ * One Account's record against another, from the finished Games they both played, as Accounts, that count (ADR-0018): a
+ * win for each such Game the one won, and a loss for each the other won. A Game a third Player won counts as neither.
  */
 export interface RecordAgainst {
   wins: number;
@@ -244,6 +257,8 @@ export interface RecordAgainst {
 
 /** What any Player can see of an Account: its Profile, as the sheet opened from its Player in a Game shows it. */
 export interface ProfileSnapshot {
+  /** The name of the Title it shows (ADR-0019): for now, the newest it holds. Null if it holds none. */
+  title: string | null;
   /** Its Level, from all the XP it has. */
   level: number;
   stats: Record<GameMode, ModeStats>;
@@ -259,6 +274,8 @@ export interface RivalSnapshot extends RecordAgainst {
 
 /** What only the viewer sees of their own Account's Profile, beside its Coins and XP, which come with `balance`. */
 export interface OwnProfileSnapshot {
+  /** The name of the Title it shows (ADR-0019): for now, the newest it holds. Null if it holds none. */
+  title: string | null;
   stats: Record<GameMode, ModeStats>;
   /**
    * Its Rivals, at most `maxRivals`: those it has played the most finished Games with first, then those it played

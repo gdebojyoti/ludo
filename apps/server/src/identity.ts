@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import type { TLSSocket } from "node:tls";
 
-import { playerNameMaxLength, type HandshakeAuth } from "@ludo/shared";
+import { playerNameMaxLength, type HandshakeAuth, type TitleId } from "@ludo/shared";
 import type { Server } from "socket.io";
 
 import { sessionTokenIn, type CheckSession, type SessionAccount } from "./sessions.js";
@@ -24,6 +24,8 @@ export interface PlayerAccount {
   accountId: string;
   /** Its Player name, its Google name cut to `playerNameMaxLength`; null if that has nothing in it to show. */
   playerName: string | null;
+  /** The Title it showed when the connection opened (ADR-0019); null if it held none, or it couldn't be read. */
+  titleId: TitleId | null;
 }
 
 /** How the Accounts of browsers that connect are checked and recorded. */
@@ -37,6 +39,8 @@ export interface AccountCheck {
    * finished (see `HandshakeAuth`).
    */
   markSeen: (accountId: string, claimGame: boolean) => Promise<unknown>;
+  /** The Title the Account shows, or null if it holds none. */
+  findShownTitle: (accountId: string) => Promise<TitleId | null>;
 }
 
 /**
@@ -73,7 +77,7 @@ export const identifyPlayers = (io: Server<any, any, any, PlayerData>, accountCh
  */
 const findAccount = async (
   request: IncomingMessage,
-  { sessionCookieName, checkSession, markSeen }: AccountCheck,
+  { sessionCookieName, checkSession, markSeen, findShownTitle }: AccountCheck,
   claimGame: boolean,
 ): Promise<PlayerAccount | null> => {
   const token = sessionTokenIn(request.headers.cookie, sessionCookieName);
@@ -82,7 +86,7 @@ const findAccount = async (
     const sessionAccount = await checkSession(token);
     if (!sessionAccount) return null;
     await markSeen(sessionAccount.accountId, claimGame);
-    return toPlayerAccount(sessionAccount);
+    return toPlayerAccount(sessionAccount, await shownTitleOf(sessionAccount.accountId, findShownTitle));
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     console.error("A Session couldn't be checked, so the Player plays as a Guest:", reason);
@@ -90,9 +94,23 @@ const findAccount = async (
   }
 };
 
-/** The Account, with its Google name as its Player name. */
-const toPlayerAccount = ({ accountId, name }: SessionAccount): PlayerAccount => {
-  return { accountId, playerName: playerNameFrom(name) };
+/**
+ * The Title the Account shows, or none if it can't be read, so a Player still plays signed in, only without their
+ * Title, while that fails.
+ */
+const shownTitleOf = async (accountId: string, findShownTitle: AccountCheck["findShownTitle"]) => {
+  try {
+    return await findShownTitle(accountId);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    console.error(`The Title of Account ${accountId} couldn't be read, so it shows none:`, reason);
+    return null;
+  }
+};
+
+/** The Account, with its Google name as its Player name, and the Title it shows. */
+const toPlayerAccount = ({ accountId, name }: SessionAccount, titleId: TitleId | null): PlayerAccount => {
+  return { accountId, playerName: playerNameFrom(name), titleId };
 };
 
 /** An Account's Player name: its Google name cut to the longest Player name, or null if that leaves nothing to show. */

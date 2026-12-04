@@ -3,7 +3,8 @@
 import { randomUUID } from "node:crypto";
 
 import type pg from "pg";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import type { TitleId } from "@ludo/shared";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import { createMemoryAccountStore, type AccountStore } from "./account-store.js";
 import { createPostgresAccountStore } from "./postgres-account-store.js";
@@ -403,6 +404,85 @@ describe.each([
 
       expect(await store().findSettings(one)).toEqual({ diceOnLeft: true });
       expect(await store().findSettings(other)).toEqual({ diceOnLeft: false });
+    });
+  });
+
+  describe("Titles (ADR-0019)", () => {
+    // Every Title given in a test, taken back after it, as the store is shared and an exclusive one has one holder.
+    let given: Array<[accountId: string, titleId: TitleId]> = [];
+
+    afterEach(async () => {
+      for (const [accountId, titleId] of given) await store().takeBackTitle(accountId, titleId);
+      given = [];
+    });
+
+    /** A new Account, seen. */
+    const seenAccount = async () => {
+      const accountId = randomUUID();
+      await store().markSeen(accountId, signUpBonus, new Date(morning));
+      return accountId;
+    };
+
+    const give = (accountId: string, titleId: TitleId, { exclusive = false, at = morning } = {}) => {
+      given.push([accountId, titleId]);
+      return store().giveTitle(accountId, titleId, exclusive, new Date(at));
+    };
+
+    it("shows none for an Account that holds none", async () => {
+      expect(await store().findShownTitle(await seenAccount())).toBeNull();
+    });
+
+    it("shows the newest Title the Account holds, and the one before once that's taken back", async () => {
+      const accountId = await seenAccount();
+      await give(accountId, "elPresidente", { at: morning });
+      await give(accountId, "firstLady", { at: noon });
+
+      expect(await store().findShownTitle(accountId)).toBe("firstLady");
+      expect(await store().takeBackTitle(accountId, "firstLady")).toBe(true);
+      expect(await store().findShownTitle(accountId)).toBe("elPresidente");
+    });
+
+    it("gives a Title only to an Account it has seen, and only once", async () => {
+      const accountId = randomUUID();
+
+      expect(await give(accountId, "elPresidente")).toBe("notSeen");
+      await store().markSeen(accountId, signUpBonus, new Date(morning));
+      expect(await give(accountId, "elPresidente")).toBe("given");
+      expect(await give(accountId, "elPresidente")).toBe("alreadyHeld");
+      expect(await store().findShownTitle(accountId)).toBe("elPresidente");
+    });
+
+    it("gives an exclusive Title to one Account at a time, and to another once it's taken back", async () => {
+      const [luna, ginny] = [await seenAccount(), await seenAccount()];
+
+      expect(await give(luna, "firstLady", { exclusive: true })).toBe("given");
+      expect(await give(ginny, "firstLady", { exclusive: true })).toBe("heldByAnother");
+      expect(await store().takeBackTitle(luna, "firstLady")).toBe(true);
+      expect(await give(ginny, "firstLady", { exclusive: true })).toBe("given");
+      expect(await store().findShownTitle(luna)).toBeNull();
+      expect(await store().findShownTitle(ginny)).toBe("firstLady");
+    });
+
+    it("gives a Title that isn't exclusive to as many Accounts as are given it", async () => {
+      const [luna, ginny] = [await seenAccount(), await seenAccount()];
+
+      expect(await give(luna, "elPresidente")).toBe("given");
+      expect(await give(ginny, "elPresidente")).toBe("given");
+    });
+
+    it("gives an exclusive Title to only one of two Accounts given it at the same moment", async () => {
+      const [luna, ginny] = [await seenAccount(), await seenAccount()];
+
+      const results = await Promise.all([
+        give(luna, "elPresidente", { exclusive: true }),
+        give(ginny, "elPresidente", { exclusive: true }),
+      ]);
+
+      expect(results.toSorted()).toEqual(["given", "heldByAnother"]);
+    });
+
+    it("takes back nothing from an Account that doesn't hold the Title", async () => {
+      expect(await store().takeBackTitle(await seenAccount(), "elPresidente")).toBe(false);
     });
   });
 });

@@ -142,7 +142,6 @@ export const profileMessages = {
   lockerDetail: (cosmetics: number) => `${plural(cosmetics, "cosmetic", "cosmetics")} · choose what you wear`,
   // PLACEHOLDER: the made-up title and Achievement names the placeholder Profile shows (profilePlaceholder.ts),
   // until the server sends real ones and #65 settles the list.
-  placeholderTitle: "Weekly champion",
   placeholderAchievements: {
     firstWin: "First win",
     allFourHome: "All four home",

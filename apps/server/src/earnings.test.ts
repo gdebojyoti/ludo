@@ -8,6 +8,8 @@ import { startServer, type Connection, type Player, type TestServer } from "./te
 // Values of the tests' own, so tuning the real economy never breaks a test.
 // Bonuses are none, unless a test is about them, so the rest are paid by Standing alone.
 const noBonuses = { captureBonus: { coins: 0, xp: 0 }, tokenHomeBonus: { coins: 0, xp: 0 } };
+// A Game won by forfeit pays once its winner has begun their 2nd Turn.
+const minRoundsBeforeForfeitPays = 2;
 
 const economy: EconomyConfig = {
   payouts: {
@@ -18,6 +20,7 @@ const economy: EconomyConfig = {
         4: [{ coins: 40, xp: 150 }, { coins: 20, xp: 90 }, { coins: 5, xp: 50 }, { coins: 0, xp: 30 }],
       },
       ...noBonuses,
+      minRoundsBeforeForfeitPays,
     },
     oneKillWin: {
       prizes: {
@@ -26,10 +29,10 @@ const economy: EconomyConfig = {
         4: [{ coins: 25, xp: 80 }, { coins: 0, xp: 20 }],
       },
       ...noBonuses,
+      minRoundsBeforeForfeitPays,
     },
   },
   aiXpFraction: 0.5,
-  minTurnsBeforeForfeitPays: 2,
   dailyCoinCap: 50,
   dailyReset: { utcOffsetMinutes: 330 },
   weeklyReset: { weekday: 3, utcOffsetMinutes: 330 },
@@ -495,7 +498,7 @@ describe("a One Kill Win Game", () => {
 });
 
 describe("a Game won by forfeit", () => {
-  it("pays no one when it ends before the config's minimum number of Turns", async () => {
+  it("pays no one when it ends before the config's minimum number of Rounds", async () => {
     const luna = signedIn("Luna Lovegood");
     const [host, joiner] = await gameInPlay("classic", [luna.player, signedIn("Ginny Weasley").player]);
 
@@ -508,12 +511,28 @@ describe("a Game won by forfeit", () => {
     expect(await server.ledger(luna.accountId)).toMatchObject([{ source: "signUpBonus" }]);
   });
 
-  it("pays the winner from the minimum number of Turns on, and the Player who Left nothing", async () => {
-    // The Host Rolls a 1, which no Token can Move by, passing the Turn to Ginny, who Leaves in the 2nd Turn.
+  it("counts the winner's own Turns as its Rounds, not every Player's Turns", async () => {
+    // The Host Rolls a 1, which no Token can Move by, passing the Turn to Ginny, who Leaves in it: 2 Turns in all, but
+    // only the 1st Round.
     await scriptRolls(1);
+    const luna = signedIn("Luna Lovegood");
+    const [host, joiner] = await gameInPlay("classic", [luna.player, signedIn("Ginny Weasley").player]);
+    await host.roll();
+
+    await joiner.leaveGame();
+
+    expect((await wonGameSentTo(host)).payout).toEqual({ coins: 0, xp: 0, reason: "endedEarly" });
+    expect(await server.ledger(luna.accountId)).toMatchObject([{ source: "signUpBonus" }]);
+  });
+
+  it("pays the winner from the minimum number of Rounds on, and the Player who Left nothing", async () => {
+    // The Host and Ginny each Roll a 1, which no Token can Move by, so the Host begins their 2nd Turn, the 2nd Round,
+    // in which Ginny Leaves.
+    await scriptRolls(1, 1);
     const ginny = signedIn("Ginny Weasley");
     const [host, joiner] = await gameInPlay("classic", [signedIn("Luna Lovegood").player, ginny.player]);
     await host.roll();
+    await joiner.roll();
 
     await joiner.leaveGame();
 

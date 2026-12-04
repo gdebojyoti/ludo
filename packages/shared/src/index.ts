@@ -37,9 +37,13 @@ export type {
   Prize,
 } from "./economy.js";
 export { economyConfig } from "./config/economy.js";
+export { titleConfig } from "./config/titles.js";
+export type { TitleConfig, TitleId } from "./titles.js";
+export { isTitleId } from "./titles.js";
 export {
   dayEndsAt,
   dayStartedAt,
+  endedTooSoon,
   levelOf,
   payout,
   payoutReason,

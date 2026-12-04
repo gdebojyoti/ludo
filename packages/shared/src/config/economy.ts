@@ -15,6 +15,7 @@ export const economyConfig: EconomyConfig = {
       // bonuses kept to a minimum for now; will likely be increased in the near future after tuning
       captureBonus: { coins: 0, xp: 1 },
       tokenHomeBonus: { coins: 0, xp: 1 },
+      minRoundsBeforeForfeitPays: 2, // TODO: @gdebojyoti Raise this before sharing the game with others
     },
     oneKillWin: {
       // Every Player but the winner shares 2nd, as nobody brings a Token Home.
@@ -26,11 +27,11 @@ export const economyConfig: EconomyConfig = {
       // no bonuses for capture and reaching home, as they are not valid for OKW
       captureBonus: { coins: 0, xp: 0 },
       tokenHomeBonus: { coins: 0, xp: 0 },
+      minRoundsBeforeForfeitPays: 1, // TODO: @gdebojyoti Raise this before sharing the game with others
     },
   },
   // Against AI Players only: this much of the XP, and no Coins.
   aiXpFraction: 0.5,
-  minTurnsBeforeForfeitPays: 3, // TODO: @gdebojyoti Change this back to 10 before sharing the game with others
   dailyCoinCap: 200,
   // 00:00 IST, India being 5 hours 30 minutes ahead of UTC all year.
   dailyReset: { utcOffsetMinutes: 330 },

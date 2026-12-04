@@ -2,8 +2,10 @@
 // Live Games stay in memory (ADR-0004), but their results outlive the server, in Postgres. Like the Game store, it's an
 // interface, with an in-memory version for the server tests, so they don't need a database.
 import {
+  endedTooSoon,
   gameModes,
   tokensHome,
+  type EconomyConfig,
   type GameMode,
   type ModeStats,
   type PayoutFor,
@@ -21,6 +23,16 @@ export interface GameResult {
   mode: GameMode;
   /** How many Turns were played, counting the one the Game ended in. */
   turnsPlayed: number;
+  /**
+   * How many Rounds were played: the winner's own Turns, counting the one the Game ended in. Null for a Game kept before
+   * Rounds were counted (ADR-0018).
+   */
+  rounds: number | null;
+  /**
+   * Whether it counts towards stats, Rivals, Streaks and Achievements (ADR-0018), decided once, as it ended: unless it
+   * was won by forfeit too soon, or fewer than two of its Players joined through the web app.
+   */
+  counts: boolean;
   /** When the Game was won, as an ISO 8601 time. */
   endedAt: string;
   /** Each Player who was given a Seat, including those who Left, by Seat. */
@@ -51,14 +63,17 @@ export interface GameResultStore {
   save: (result: GameResult) => Promise<void>;
   /** The result kept for the Game with this ID, if there is one. */
   findResult: (gameId: string) => Promise<GameResult | undefined>;
-  /** The Account's stats in each Game mode, from every result it's on, with none in a Game mode it hasn't played. */
+  /**
+   * The Account's stats in each Game mode, from every result it's on that counts, with none in a Game mode it hasn't
+   * played.
+   */
   findStats: (accountId: string) => Promise<Record<GameMode, ModeStats>>;
   /**
-   * Up to `limit` of the Account's Rivals: the other Accounts on results it's on, with its record against each. Those
-   * it's on the most results with come first, then those it's on the latest result with.
+   * Up to `limit` of the Account's Rivals: the other Accounts on results it's on that count, with its record against
+   * each. Those it's on the most such results with come first, then those it's on the latest one with.
    */
   findRivals: (accountId: string, limit: number) => Promise<Rival[]>;
-  /** The Account's record against the other Account, from the results they're both on. */
+  /** The Account's record against the other Account, from the results they're both on that count. */
   findRecord: (accountId: string, otherAccountId: string) => Promise<RecordAgainst>;
 }
 
@@ -82,6 +97,9 @@ export interface MemoryGameResultStore extends GameResultStore {
 export const createMemoryGameResultStore = (): MemoryGameResultStore => {
   const results = new Map<string, GameResult>();
 
+  /** The results that count (ADR-0018). */
+  const counted = () => [...results.values()].filter((result) => result.counts);
+
   return {
     save: async (result) => {
       if (results.has(result.gameId)) throw new Error(`Game ${result.gameId} already has a result`);
@@ -93,7 +111,7 @@ export const createMemoryGameResultStore = (): MemoryGameResultStore => {
     },
     findStats: async (accountId) => {
       const stats = noStats();
-      for (const result of results.values()) {
+      for (const result of counted()) {
         const player = result.players.find((other) => other.accountId === accountId);
         if (!player) continue;
         const modeStats = stats[result.mode];
@@ -106,7 +124,7 @@ export const createMemoryGameResultStore = (): MemoryGameResultStore => {
     },
     findRivals: async (accountId, limit) => {
       const rivals = new Map<string, Rival & { together: number; lastEndedAt: string }>();
-      for (const result of results.values()) {
+      for (const result of counted()) {
         const player = result.players.find((other) => other.accountId === accountId);
         if (!player) continue;
         for (const other of result.players) {
@@ -131,7 +149,7 @@ export const createMemoryGameResultStore = (): MemoryGameResultStore => {
     findRecord: async (accountId, otherAccountId) => {
       const record = { wins: 0, losses: 0 };
       if (accountId === otherAccountId) return record;
-      for (const result of results.values()) {
+      for (const result of counted()) {
         const player = result.players.find((other) => other.accountId === accountId);
         const other = result.players.find((another) => another.accountId === otherAccountId);
         if (!player || !other) continue;
@@ -154,24 +172,33 @@ export const compare = (one: string, other: string) => (one < other ? -1 : one >
  * What the Player's payout from the finished Game is worked out from (ADR-0012). They played against humans if at least
  * one other Player joined through the web app, and the Game ended by forfeit if they're the only one who didn't Leave.
  */
-export const payoutFor = (result: GameResult, player: PlayerResult): PayoutFor => {
+export const payoutFor = (result: EndedGameResult, player: PlayerResult): PayoutFor => {
   return {
     mode: result.mode,
     players: result.players.length,
     standing: player.standing,
     left: player.left,
     againstHumans: result.players.some((other) => other.seat !== player.seat && other.joinedVia === "webApp"),
-    turnsPlayed: result.turnsPlayed,
-    endedByForfeit: result.players.filter((other) => !other.left).length === 1,
+    rounds: result.rounds,
+    endedByForfeit: endedByForfeit(result.players),
     captures: player.captures,
     tokensHome: player.tokensHome,
   };
 };
 
-/** The result of a Game that has been won, as of `endedAt`, or undefined if it hasn't been won. */
-export const toGameResult = (game: Game, endedAt: string): GameResult | undefined => {
+/** The result of a Game as it ends, which always has its Rounds. */
+export type EndedGameResult = GameResult & { rounds: number };
+
+/** Whether the Game was won by every other Player Leaving: only the winner didn't. */
+const endedByForfeit = (players: PlayerResult[]) => players.filter((player) => !player.left).length === 1;
+
+/**
+ * The result of a Game that has been won, as of `endedAt`, or undefined if it hasn't been won, with whether it counts
+ * (ADR-0018) decided by `economy` as it is now.
+ */
+export const toGameResult = (game: Game, endedAt: string, economy: EconomyConfig): EndedGameResult | undefined => {
   const { board } = game;
-  if (game.state !== "won" || !board) return undefined;
+  if (game.state !== "won" || !board || board.winner === null) return undefined;
   const seatStandings = standingsAt(board);
   const players = board.seats.flatMap((seat, index): PlayerResult[] => {
     const standing = seatStandings[index];
@@ -188,5 +215,10 @@ export const toGameResult = (game: Game, endedAt: string): GameResult | undefine
       left,
     }];
   });
-  return { gameId: game.id, mode: game.mode, turnsPlayed: board.turnsPlayed, endedAt, players };
+  const { mode } = game;
+  const rounds = board.seats[board.winner]?.turns ?? 0;
+  const tooSoon = endedTooSoon({ mode, endedByForfeit: endedByForfeit(players), rounds }, economy);
+  const humans = players.filter((player) => player.joinedVia === "webApp").length;
+  const counts = !tooSoon && humans >= 2;
+  return { gameId: game.id, mode, turnsPlayed: board.turnsPlayed, rounds, counts, endedAt, players };
 };

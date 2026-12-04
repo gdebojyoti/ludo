@@ -2,7 +2,7 @@ import { House, Swords, Trophy, type LucideIcon } from "lucide-react";
 import type { profileMessages } from "./messages";
 
 // PLACEHOLDER: the parts of a signed-in Player's Profile that don't exist yet, made up, to see how they look: their
-// Title, Supporter badge, Profile frame, Achievements and Locker. Their Player name, Level, XP, stats, Rivals and
+// Supporter badge, Profile frame, Achievements and Locker. Their Player name, Title, Level, XP, stats, Rivals and
 // record are real, and not here. Each part goes once it exists.
 
 /**

@@ -32,7 +32,14 @@ import {
 
 import type { AccountStore } from "./account-store.js";
 import type { GameNotifier } from "./game-notifier.js";
-import { payoutFor, toGameResult, type GameResult, type GameResultStore, type PlayerResult } from "./game-results.js";
+import {
+  payoutFor,
+  toGameResult,
+  type EndedGameResult,
+  type GameResult,
+  type GameResultStore,
+  type PlayerResult,
+} from "./game-results.js";
 import type {
   Game,
   GameBoard,
@@ -78,7 +85,7 @@ export const createGameService = (
    * Player's Standing pays, its result is kept, and its Accounts paid.
    */
   const save = async (game: Game, { leaverId, savedAt = timestamp() }: SaveOptions = {}): Promise<Game> => {
-    const result = toGameResult(game, savedAt);
+    const result = toGameResult(game, savedAt, economy);
     const saved = { ...(result ? withPayouts(game, result) : game), updatedAt: savedAt };
     await store.save(saved);
     notifier.publish(saved, leaverId);
@@ -93,7 +100,7 @@ export const createGameService = (
    * The won Game, with what each of its Players' Standing pays, and why it's less than against humans, if it is, so a
    * Guest can be shown what they'd have earned, and an Account why it earned less. None for an AI Player.
    */
-  const withPayouts = (game: Game, result: GameResult): Game => {
+  const withPayouts = (game: Game, result: EndedGameResult): Game => {
     const players = game.players.map((player) => {
       const seat = game.board?.seats.findIndex((other) => other.playerId === player.playerId);
       const playerResult = result.players.find((other) => other.seat === seat);
@@ -122,7 +129,7 @@ export const createGameService = (
    * who Left. An Account has one Seat in a Game (see `joinGame` and `signIn`), so it's paid once. An Account that can't
    * be paid is logged and told so, and the others are still paid.
    */
-  const payAccounts = (game: Game, result: GameResult) => {
+  const payAccounts = (game: Game, result: EndedGameResult) => {
     const payable = result.players.filter((player): player is PlayerResult & { accountId: string } => {
       return player.accountId !== null && !player.left;
     });
@@ -197,15 +204,16 @@ export const createGameService = (
     const seatsInJoinOrder = giveOutSeats(game.players.length);
     const seats = Array.from({ length: classicRules.seats }, (_, seat): GameSeat => {
       const player = game.players[seatsInJoinOrder.indexOf(seat)];
-      const atStart = { leaverName: null, leaverTokensHome: null, captures: 0 };
-      if (!player) return { ...atStart, playerId: null, joinedVia: null, accountId: null, tokens: [] };
-      const { playerId, joinedVia, accountId } = player;
-      return { ...atStart, playerId, joinedVia, accountId, tokens: startingTokens(game.mode, seat) };
+      const atStart = { leaverName: null, leaverTokensHome: null, captures: 0, turns: 0 };
+      if (!player) return { ...atStart, playerId: null, joinedVia: null, accountId: null, titleId: null, tokens: [] };
+      const { playerId, joinedVia, accountId, titleId } = player;
+      return { ...atStart, playerId, joinedVia, accountId, titleId, tokens: startingTokens(game.mode, seat) };
     });
     // `randomInt` is always below the number of Players, so this is one of their Seats.
     const turn = seatsInJoinOrder[randomInt(seatsInJoinOrder.length)] as Seat;
     const board = {
-      seats,
+      // The first Turn begins now.
+      seats: seats.map((other, index) => (index === turn ? { ...other, turns: 1 } : other)),
       turn,
       rolled: false,
       lastRoll: null,
@@ -217,10 +225,14 @@ export const createGameService = (
     return { ...game, state: "playing", board };
   };
 
-  /** The Board with the Turn passed to the next taken Seat clockwise, beginning a Turn not yet Rolled for. */
+  /**
+   * The Board with the Turn passed to the next taken Seat clockwise, beginning a Turn not yet Rolled for, counted for the
+   * Game and for that Seat.
+   */
   const turnPassed = (board: GameBoard): GameBoard => {
     const turn = nextTakenSeat(board.turn, takenSeats(board));
-    return { ...board, turn, rolled: false, turnsPlayed: board.turnsPlayed + 1 };
+    const seats = board.seats.map((seat, index) => (index === turn ? { ...seat, turns: seat.turns + 1 } : seat));
+    return { ...board, seats, turn, rolled: false, turnsPlayed: board.turnsPlayed + 1 };
   };
 
   /** The Player's Game in play, with its Board and their Seat at it, if it's their Turn; otherwise why not. */
@@ -235,14 +247,14 @@ export const createGameService = (
 
   /**
    * Creates a Game in the Lobby, following this Game mode, with the Player as its Host, who created it `joinedVia`, known
-   * by the Account with this ID, or none for a Guest or an AI Player.
+   * by this Account, or none for a Guest or an AI Player.
    */
   const createGame = oneAtATime(async (
     playerId: string,
     playerName: string,
     mode: GameMode,
     joinedVia: JoinedVia,
-    accountId: string | null = null,
+    account: EnteringAccount | null = null,
   ): Promise<CommandResult> => {
     if (!isValidPlayerName(playerName)) return { ok: false, reason: "invalidPlayerName" };
     if (!isGameMode(mode)) return { ok: false, reason: "invalidGameMode" };
@@ -254,7 +266,7 @@ export const createGameService = (
       state: "lobby",
       gameCode: await newGameCode(),
       hostId: playerId,
-      players: [{ playerId, playerName: playerName.trim(), joinedVia, accountId, earnings: null, payout: null }],
+      players: [newPlayer(playerId, playerName, joinedVia, account)],
       board: null,
       createdAt,
       updatedAt: createdAt,
@@ -263,8 +275,8 @@ export const createGameService = (
   });
 
   /**
-   * Adds the Player, who joined `joinedVia`, known by the Account with this ID, or none, to the Game in the Lobby with
-   * this Game code, after the Players already in it. The join that fills the Lobby starts the Game, after which its Game
+   * Adds the Player, who joined `joinedVia`, known by this Account, or none, to the Game in the Lobby with this Game
+   * code, after the Players already in it. The join that fills the Lobby starts the Game, after which its Game
    * code no longer finds it. Joins run one at a time, so two Players can't both take the last place. An Account has one
    * place in a Game, so it can't join one it's already in from another browser.
    */
@@ -273,9 +285,10 @@ export const createGameService = (
     gameCode: string,
     playerName: string,
     joinedVia: JoinedVia,
-    accountId: string | null = null,
+    account: EnteringAccount | null = null,
   ): Promise<CommandResult> => {
     if (!isValidPlayerName(playerName)) return { ok: false, reason: "invalidPlayerName" };
+    const accountId = account?.accountId ?? null;
     // This also stops a Player joining a Game they're already in.
     if (await store.findActiveGameByPlayer(playerId)) return { ok: false, reason: "alreadyInActiveGame" };
     const game = await store.findLobbyGameByCode(gameCode);
@@ -283,8 +296,7 @@ export const createGameService = (
     if (accountId !== null && game.players.some((other) => other.accountId === accountId)) {
       return { ok: false, reason: "accountAlreadyInGame" };
     }
-    const player = { playerId, playerName: playerName.trim(), joinedVia, accountId, earnings: null, payout: null };
-    const players = [...game.players, player];
+    const players = [...game.players, newPlayer(playerId, playerName, joinedVia, account)];
     const joined = { ...game, players };
     return { ok: true, game: await save(players.length === classicRules.maxPlayers ? started(joined) : joined) };
   });
@@ -425,15 +437,16 @@ export const createGameService = (
       .some((other) => other.playerId !== playerId && other.accountId === account.accountId);
     if (elsewhere) return false;
     const playerName = account.playerName ?? player.playerName;
-    if (player.accountId === account.accountId && player.playerName === playerName) return false;
-    const { accountId } = account;
+    const { accountId, titleId } = account;
+    const unchanged = player.accountId === accountId && player.playerName === playerName && player.titleId === titleId;
+    if (unchanged) return false;
     const signedIn = <Entry extends GamePlayer | GameSeat>(entry: Entry, changes: Partial<Entry>): Entry => {
       return entry.playerId === playerId ? { ...entry, ...changes } : entry;
     };
-    const players = game.players.map((other) => signedIn(other, { accountId, playerName }));
+    const players = game.players.map((other) => signedIn(other, { accountId, playerName, titleId }));
     const board = game.board && {
       ...game.board,
-      seats: game.board.seats.map((seat) => signedIn(seat, { accountId })),
+      seats: game.board.seats.map((seat) => signedIn(seat, { accountId, titleId })),
     };
     await save({ ...game, players, board });
     return true;
@@ -495,6 +508,21 @@ interface SaveOptions {
   /** When the Game is saved, as an ISO 8601 time; now unless it's given. */
   savedAt?: string;
 }
+
+/** The Account a Player enters a Game by, with the Title it shows then. */
+export type EnteringAccount = Pick<PlayerAccount, "accountId" | "titleId">;
+
+/** A Player entering a Game, by this Player name, trimmed, who joined `joinedVia`, known by this Account, or none. */
+const newPlayer = (
+  playerId: string,
+  playerName: string,
+  joinedVia: JoinedVia,
+  account: EnteringAccount | null,
+): GamePlayer => {
+  const accountId = account?.accountId ?? null;
+  const titleId = account?.titleId ?? null;
+  return { playerId, playerName: playerName.trim(), joinedVia, accountId, titleId, earnings: null, payout: null };
+};
 
 /** How long, in milliseconds, to wait before each try again of an Account's pay that failed. */
 const payRetryDelays = [250, 1000];

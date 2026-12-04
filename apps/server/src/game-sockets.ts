@@ -120,7 +120,7 @@ export const handleGameSockets = (
       const gameMode = mode === undefined ? "classic" : mode;
       if (typeof gameMode !== "string") return reply({ ok: false, reason: "invalidGameMode" });
       const name = nameToEnterBy(playerName);
-      enterGame(await gameService.createGame(playerId, name, gameMode as GameMode, "webApp", accountId), reply);
+      enterGame(await gameService.createGame(playerId, name, gameMode as GameMode, "webApp", account), reply);
     });
 
     onCommand("joinGame", async ([gameCode, playerName], reply) => {
@@ -128,7 +128,7 @@ export const handleGameSockets = (
       if (typeof playerName !== "string") return reply({ ok: false, reason: "invalidPlayerName" });
       if (typeof gameCode !== "string") return reply({ ok: false, reason: "gameCodeNotFound" });
       const name = nameToEnterBy(playerName);
-      enterGame(await gameService.joinGame(playerId, gameCode, name, "webApp", accountId), reply);
+      enterGame(await gameService.joinGame(playerId, gameCode, name, "webApp", account), reply);
     });
 
     onCommand("startGame", async (_args, reply) => {

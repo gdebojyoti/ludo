@@ -8,6 +8,7 @@ import type {
   PayoutSnapshot,
   Roll,
   Seat,
+  TitleId,
   TokenPosition,
 } from "@ludo/shared";
 
@@ -69,6 +70,11 @@ export interface GamePlayer {
    */
   accountId: string | null;
   /**
+   * The Title their Account shows (ADR-0019), as it was when their browser connected before they entered the Game or
+   * signed in during it; null for a Guest, an AI Player, or an Account with none.
+   */
+  titleId: TitleId | null;
+  /**
    * What their Account earned from the Game once it was won, or that it couldn't be worked out; null until then, and
    * always for a Guest or an AI Player.
    */
@@ -96,6 +102,13 @@ export interface GameSeat {
    * or a Seat no Player was given. Never sent to any Player.
    */
   accountId: string | null;
+  /** The Title the Seat's Player's Account shows, as their `GamePlayer` has it, kept if they Leave it. */
+  titleId: TitleId | null;
+  /**
+   * How many Turns the Seat's Player has begun, counting the one in play, kept if they Leave it. The winner's are the
+   * Game's Rounds (ADR-0018).
+   */
+  turns: number;
   /** Where each of the Seat's Tokens is. An empty Seat has none. */
   tokens: TokenPosition[];
 }

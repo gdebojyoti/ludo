@@ -43,7 +43,7 @@ const mostAnyGamePays = () => {
     standing: 1,
     left: false,
     againstHumans: true,
-    turnsPlayed: 100,
+    rounds: 100,
     endedByForfeit: false,
     captures: mostCaptures,
     tokensHome: 4,
@@ -85,9 +85,11 @@ describe("the economy config", () => {
     expect(economyConfig.aiXpFraction).toBeLessThanOrEqual(1);
   });
 
-  it("needs a whole number of Turns, at least 1, before a Game ended by forfeit pays", () => {
-    expect(Number.isInteger(economyConfig.minTurnsBeforeForfeitPays)).toBe(true);
-    expect(economyConfig.minTurnsBeforeForfeitPays).toBeGreaterThanOrEqual(1);
+  it.each(gameModes)("needs a whole number of Rounds, at least 1, before a Game ended by forfeit pays: %s", (mode) => {
+    const { minRoundsBeforeForfeitPays } = payouts[mode];
+
+    expect(Number.isInteger(minRoundsBeforeForfeitPays)).toBe(true);
+    expect(minRoundsBeforeForfeitPays).toBeGreaterThanOrEqual(1);
   });
 
   it("caps the Coins earned in a day at a whole number, never fewer than none", () => {
