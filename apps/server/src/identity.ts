@@ -46,6 +46,8 @@ export interface AccountCheck {
   grantAchievements: (accountId: string) => Promise<unknown>;
   /** The Title the Account shows, or null if it holds none. */
   findShownTitle: (accountId: string) => Promise<TitleId | null>;
+  /** Reads what the Account has equipped, for the snapshots it's in. It never fails: what couldn't be read isn't shown. */
+  loadCosmetics: (accountId: string) => Promise<void>;
 }
 
 /**
@@ -82,7 +84,7 @@ export const identifyPlayers = (io: Server<any, any, any, PlayerData>, accountCh
  */
 const findAccount = async (
   request: IncomingMessage,
-  { sessionCookieName, checkSession, markSeen, grantAchievements, findShownTitle }: AccountCheck,
+  { sessionCookieName, checkSession, markSeen, grantAchievements, findShownTitle, loadCosmetics }: AccountCheck,
   claimGame: boolean,
 ): Promise<PlayerAccount | null> => {
   const token = sessionTokenIn(request.headers.cookie, sessionCookieName);
@@ -92,7 +94,11 @@ const findAccount = async (
     if (!sessionAccount) return null;
     await markSeen(sessionAccount.accountId, claimGame);
     await grantAchievements(sessionAccount.accountId);
-    return toPlayerAccount(sessionAccount, await shownTitleOf(sessionAccount.accountId, findShownTitle));
+    const [titleId] = await Promise.all([
+      shownTitleOf(sessionAccount.accountId, findShownTitle),
+      loadCosmetics(sessionAccount.accountId),
+    ]);
+    return toPlayerAccount(sessionAccount, titleId);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     console.error("A Session couldn't be checked, so the Player plays as a Guest:", reason);

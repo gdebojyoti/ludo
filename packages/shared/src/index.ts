@@ -9,6 +9,7 @@ export type {
   HandshakeAuth,
   LeaderboardEntry,
   LeaderboardSnapshot,
+  LockerSnapshot,
   ModeStats,
   OwnProfileSnapshot,
   PayoutSnapshot,
@@ -35,6 +36,8 @@ export type {
   OneGameCondition,
 } from "./achievements.js";
 export { isTitleFromAchievement } from "./achievements.js";
+export type { CosmeticConfig, EquippedCosmetics, ShownCosmetics, Slot } from "./cosmetics.js";
+export { isSlot, slots } from "./cosmetics.js";
 export type {
   EconomyConfig,
   GameModePayout,

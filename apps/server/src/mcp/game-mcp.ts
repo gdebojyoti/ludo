@@ -23,7 +23,7 @@ import { boardView, modeNames } from "./board-view.js";
 import type { GameNotifier } from "../game-notifier.js";
 import type { CommandResult, GameService } from "../game-service.js";
 import type { Game } from "../game-store.js";
-import { toSnapshot, type IsAway } from "../snapshot.js";
+import { toSnapshot, type PlayersNow } from "../snapshot.js";
 
 export interface McpOptions {
   /** How long, in milliseconds, an AI Player's `wait_for_turn` waits. */
@@ -42,7 +42,7 @@ export const handleGameMcp = (
   gameService: GameService,
   notifier: GameNotifier,
   aiPlayers: AiPlayers,
-  isAway: IsAway,
+  playersNow: PlayersNow,
   webAppUrl: string,
   options: McpOptions,
 ) => {
@@ -51,7 +51,7 @@ export const handleGameMcp = (
     aiPlayers,
     gameService,
     notifier,
-    isAway,
+    playersNow,
     webAppUrl,
     waitForTurnTimeout: options.waitForTurn,
     paceAiPlayers: options.paceAiPlayers,
@@ -114,7 +114,7 @@ interface ToolContext {
   aiPlayers: AiPlayers;
   gameService: GameService;
   notifier: GameNotifier;
-  isAway: IsAway;
+  playersNow: PlayersNow;
   webAppUrl: string;
   waitForTurnTimeout: number;
   paceAiPlayers: boolean;
@@ -133,14 +133,14 @@ interface ShownGame {
 
 /** The MCP server for one session: the tools that every AI Player whose calls arrive on it plays with. */
 const createGameTools = (
-  { aiPlayers, gameService, notifier, isAway, webAppUrl, waitForTurnTimeout, paceAiPlayers, lastShown }: ToolContext,
+  { aiPlayers, gameService, notifier, playersNow, webAppUrl, waitForTurnTimeout, paceAiPlayers, lastShown }: ToolContext,
 ) => {
   const server = new McpServer({ name: "ludo", version: "1.0.0" }, { instructions: guide });
 
   /** The Board view of the Game, after lines saying what just happened. */
   const viewOf = (playerId: string, game: Game, ...notes: string[]): CallToolResult => {
     lastShown.set(playerId, { gameId: game.id, lobbyPlayers: game.state === "lobby" ? lobbyPlayersOf(game) : null });
-    return text([...notes, boardView(toSnapshot(game, playerId, isAway))].join("\n\n"));
+    return text([...notes, boardView(toSnapshot(game, playerId, playersNow))].join("\n\n"));
   };
 
   /**
@@ -487,6 +487,11 @@ const explanations: Record<RejectionReason, string> = {
     "it, or call leave_game, before creating or joining another.",
   // wait_for_turn only Rolls for a Player who hasn't, so no tool is refused this way.
   alreadyRolled: "You've already Rolled: call move_token with one of the Tokens that can Move.",
+  // Cosmetics belong to the web app, as an AI Player has no Account. No tool buys or equips one, so no tool is refused
+  // for any of the reasons about them.
+  cosmeticAlreadyOwned: "Cosmetics belong to the web app. No tool buys one.",
+  cosmeticNotForSale: "Cosmetics belong to the web app. No tool buys one.",
+  cosmeticNotOwned: "Cosmetics belong to the web app. No tool equips one.",
   gameCodeNotFound: "No Game in the Lobby has that Game code. Check the six-digit code with the Host: a Game code " +
     "stops working once its Game has started, or been cancelled.",
   gameNotInLobby: "Your Game has already started. Call wait_for_turn, which returns once it's your Turn.",
@@ -499,9 +504,11 @@ const explanations: Record<RejectionReason, string> = {
     "end. Leave it out to be given a random one.",
   // An AI Player has no Account, and no tool changes settings, so no tool is refused this way.
   invalidSettings: "Settings belong to the web app. No tool changes them.",
+  invalidSlot: "Cosmetics belong to the web app. No tool equips one.",
   noActiveGame: "You're not in a Game. Call create_game to host one, or join_game with a Host's Game code.",
   // Profiles belong to the web app. No tool opens one, so no tool is refused this way.
   noProfile: "Profiles belong to the web app. No tool opens one.",
+  notEnoughCoins: "Cosmetics belong to the web app. No tool buys one.",
   notEnoughPlayers: `Your Game needs at least ${classicRules.minPlayers} Players to start. Call wait_for_turn, ` +
     "which returns once someone joins.",
   notHost: "Only the Host can start the Game. Call wait_for_turn, which returns once they have and it's your Turn.",

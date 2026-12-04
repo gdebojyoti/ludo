@@ -6,6 +6,7 @@ import {
   type EarningsSnapshot,
   type SeatEarnings,
   type GameSnapshot,
+  type ShownCosmetics,
   type SnapshotBoard,
   type SnapshotPlayer,
   type SnapshotSeat,
@@ -14,22 +15,27 @@ import {
 
 import type { Game, GameBoard, GamePlayer, GameSeat } from "./game-store.js";
 
-/** Whether the Player with this player ID is Away, with no tab connected. */
-export type IsAway = (playerId: string) => boolean;
+/** What a snapshot reads of a Game's Players as it's made, rather than from the Game, so it's never stale. */
+export interface PlayersNow {
+  /** Whether the Player with this player ID is Away, with no tab connected. */
+  isAway: (playerId: string) => boolean;
+  /** The Cosmetics the Account with this ID has equipped, as every Player sees them; none without an Account. */
+  cosmeticsOf: (accountId: string | null) => ShownCosmetics;
+}
 
 /**
- * The Game as this Player sees it, with whoever is Away right now. Never includes a player ID: the ID is the only
- * proof of who a Player is.
+ * The Game as this Player sees it, with who's Away, and what each Player has equipped, right now. Never includes a player
+ * ID: the ID is the only proof of who a Player is.
  */
-export const toSnapshot = (game: Game, playerId: string, isAway: IsAway): GameSnapshot => {
+export const toSnapshot = (game: Game, playerId: string, playersNow: PlayersNow): GameSnapshot => {
   const viewer = game.players.find((player) => player.playerId === playerId);
   return {
     mode: game.mode,
     state: game.state,
     gameCode: game.state === "lobby" ? game.gameCode : null,
     isHost: game.hostId === playerId,
-    players: game.players.map((player) => toSnapshotPlayer(game, player, isAway)),
-    board: game.board && toSnapshotBoard(game, game.board, playerId, isAway),
+    players: game.players.map((player) => toSnapshotPlayer(game, player, playersNow)),
+    board: game.board && toSnapshotBoard(game, game.board, playerId, playersNow),
     earnings: toSnapshotEarnings(game, viewer),
     payout: game.state === "won" ? viewer?.payout ?? null : null,
     claimable: isClaimable(game, viewer),
@@ -55,13 +61,14 @@ const toSnapshotEarnings = (game: Game, player: GamePlayer | undefined): Earning
 };
 
 /** One of the Game's Players, as every Player sees them. */
-export const toSnapshotPlayer = (game: Game, player: GamePlayer, isAway: IsAway): SnapshotPlayer => {
+export const toSnapshotPlayer = (game: Game, player: GamePlayer, playersNow: PlayersNow): SnapshotPlayer => {
   return {
     playerName: player.playerName,
     isHost: player.playerId === game.hostId,
-    away: isAway(player.playerId),
+    away: playersNow.isAway(player.playerId),
     signedIn: player.accountId !== null,
     title: titleName(player.titleId),
+    cosmetics: playersNow.cosmeticsOf(player.accountId),
   };
 };
 
@@ -76,15 +83,16 @@ const toSeatEarnings = (game: Game, player: GamePlayer | undefined): SeatEarning
 };
 
 /** One of the Seats at the Game's Board, with its Standing, as every Player sees it. */
-const toSnapshotSeat = (game: Game, seat: GameSeat, standing: number | null, isAway: IsAway): SnapshotSeat => {
+const toSnapshotSeat = (game: Game, seat: GameSeat, standing: number | null, playersNow: PlayersNow): SnapshotSeat => {
   const player = game.players.find((other) => seat.playerId !== null && other.playerId === seat.playerId);
   return {
     playerName: player?.playerName ?? seat.leaverName,
     left: seat.leaverName !== null,
-    away: seat.playerId !== null && isAway(seat.playerId),
+    away: seat.playerId !== null && playersNow.isAway(seat.playerId),
     signedIn: seat.accountId !== null,
     aiPlayer: seat.joinedVia === "mcp",
     title: titleName(seat.titleId),
+    cosmetics: playersNow.cosmeticsOf(seat.accountId),
     tokens: seat.tokens,
     standing,
     earnings: toSeatEarnings(game, player),
@@ -92,9 +100,9 @@ const toSnapshotSeat = (game: Game, seat: GameSeat, standing: number | null, isA
 };
 
 /** Every Seat at the Game's Board, by number, as every Player sees it. */
-export const toSnapshotSeats = (game: Game, board: GameBoard, isAway: IsAway): SnapshotSeat[] => {
+export const toSnapshotSeats = (game: Game, board: GameBoard, playersNow: PlayersNow): SnapshotSeat[] => {
   const seatStandings = standingsAt(board);
-  return board.seats.map((seat, index) => toSnapshotSeat(game, seat, seatStandings[index] ?? null, isAway));
+  return board.seats.map((seat, index) => toSnapshotSeat(game, seat, seatStandings[index] ?? null, playersNow));
 };
 
 /** Each Seat's Standing at the Game's Board, by Seat, once the Game is won; until then, all null. */
@@ -107,14 +115,14 @@ export const standingsAt = (board: GameBoard): (number | null)[] => {
   return standings(finalSeats, board.winner);
 };
 
-const toSnapshotBoard = (game: Game, board: GameBoard, playerId: string, isAway: IsAway): SnapshotBoard => {
+const toSnapshotBoard = (game: Game, board: GameBoard, playerId: string, playersNow: PlayersNow): SnapshotBoard => {
   const seat = board.seats.findIndex((seat) => seat.playerId === playerId);
   const ownTokens = board.seats[seat]?.tokens ?? [];
   // Only the Player whose Turn it is has a Roll to Move by, once they've Rolled.
   const rollToMove = board.rolled && board.turn === seat ? board.lastRoll : null;
   return {
     seat,
-    seats: toSnapshotSeats(game, board, isAway),
+    seats: toSnapshotSeats(game, board, playersNow),
     turn: board.turn,
     rolled: board.rolled,
     lastRoll: board.lastRoll,

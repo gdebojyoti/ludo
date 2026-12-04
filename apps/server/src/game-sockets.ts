@@ -1,7 +1,9 @@
 // The socket layer: turns Socket.IO events into game service commands, and sends each Player their snapshot.
 import type { Server } from "socket.io";
 import {
+  isSlot,
   settingsChangeIn,
+  type AccountSnapshot,
   type Acknowledgement,
   type ClientToServerEvents,
   type GameMode,
@@ -12,19 +14,20 @@ import {
 } from "@ludo/shared";
 
 import type { AccountStore } from "./account-store.js";
+import type { Cosmetics } from "./cosmetics.js";
 import type { GameNotifier } from "./game-notifier.js";
 import { createQueue, type CommandResult, type GameService } from "./game-service.js";
 import { isActive, type Game } from "./game-store.js";
 import type { PlayerAccount, PlayerData } from "./identity.js";
 import type { Profiles } from "./profiles.js";
-import { toSnapshot } from "./snapshot.js";
+import { toSnapshot, type PlayersNow } from "./snapshot.js";
 
 export type GameIo = Server<ClientToServerEvents, ServerToClientEvents, object, PlayerData>;
 
 /**
- * Listens for Players' tabs, and returns whether a Player is Away. `isAiConnected` says whether an AI Player, which
- * has no tabs, is connected through MCP. `accounts` keeps the settings and ledgers of the Accounts browsers are signed in
- * to, and `profiles` works out what Players can see of them.
+ * Listens for Players' tabs, and returns what snapshots read of Players as they're made. `isAiConnected` says whether an
+ * AI Player, which has no tabs, is connected through MCP. `accounts` keeps the settings and ledgers of the Accounts
+ * browsers are signed in to, `profiles` works out what Players can see of them, and `cosmetics` sells and equips theirs.
  */
 export const handleGameSockets = (
   io: GameIo,
@@ -33,19 +36,34 @@ export const handleGameSockets = (
   isAiConnected: (playerId: string) => boolean,
   accounts: AccountStore,
   profiles: Profiles,
-) => {
-  /**
-   * Keeps a change to the Account's settings, and sends it to every tab signed in to it, on every browser. Changes are
-   * kept and sent one at a time, so of two at the same moment, the Account sent last is the one with both.
-   */
-  const changeAccountSettings = createQueue()(async (account: PlayerAccount, changed: Partial<Settings>) => {
+  cosmetics: Cosmetics,
+): PlayersNow => {
+  /** The Account as its own Player sees it, with these settings. */
+  const toAccountSnapshot = ({ accountId, playerName }: PlayerAccount, settings: Partial<Settings>): AccountSnapshot => {
+    return { playerName, settings, equippedTheme: cosmetics.themeOf(accountId) };
+  };
+
+  // The Account is changed and sent one at a time, so of two changes at the same moment, the Account sent last is the one
+  // with both.
+  const oneAtATime = createQueue();
+
+  /** Keeps a change to the Account's settings, and sends the Account to every tab signed in to it, on every browser. */
+  const changeAccountSettings = oneAtATime(async (account: PlayerAccount, changed: Partial<Settings>) => {
     const settings = await accounts.changeSettings(account.accountId, changed);
-    io.to(accountRoom(account.accountId)).emit("account", { playerName: account.playerName, settings });
+    io.to(accountRoom(account.accountId)).emit("account", toAccountSnapshot(account, settings));
+  });
+
+  /** Sends the Account to every tab signed in to it, on every browser, once its Theme has changed. */
+  const sendAccount = oneAtATime(async (account: PlayerAccount) => {
+    const settings = await findSettings(account.accountId);
+    io.to(accountRoom(account.accountId)).emit("account", toAccountSnapshot(account, settings));
   });
   const tabCount = (playerId: string) => io.sockets.adapter.rooms.get(playerRoom(playerId))?.size ?? 0;
-  // A Player is Away while none of their tabs is connected, or, for an AI Player, while it's idle. Read when each
-  // snapshot is made, so it's never stale.
-  const isAway = (playerId: string) => tabCount(playerId) === 0 && !isAiConnected(playerId);
+  const playersNow: PlayersNow = {
+    // A Player is Away while none of their tabs is connected, or, for an AI Player, while it's idle.
+    isAway: (playerId) => tabCount(playerId) === 0 && !isAiConnected(playerId),
+    cosmeticsOf: cosmetics.shownBy,
+  };
 
   /**
    * Sends the Game to every tab its Players have open, each as they see it, or only those of the Players with these
@@ -54,7 +72,7 @@ export const handleGameSockets = (
   const sendToPlayers = (game: Game, recipients?: string[]) => {
     game.players.forEach(({ playerId }) => {
       if (recipients && !recipients.includes(playerId)) return;
-      io.to(playerRoom(playerId)).emit("game", toSnapshot(game, playerId, isAway));
+      io.to(playerRoom(playerId)).emit("game", toSnapshot(game, playerId, playersNow));
     });
   };
 
@@ -79,7 +97,7 @@ export const handleGameSockets = (
 
     // Answers a command that puts the Player in a Game with the Game as they see it.
     const enterGame = (result: CommandResult, ack: (reply: Acknowledgement<{ game: GameSnapshot }>) => void) => {
-      ack(result.ok ? { ok: true, game: toSnapshot(result.game, playerId, isAway) } : result);
+      ack(result.ok ? { ok: true, game: toSnapshot(result.game, playerId, playersNow) } : result);
     };
 
     /**
@@ -157,6 +175,8 @@ export const handleGameSockets = (
       if (!account) return reply({ ok: false, reason: "notSignedIn" });
       const settingsChange = settingsChangeIn(changed);
       if (!settingsChange) return reply({ ok: false, reason: "invalidSettings" });
+      // The latest change wins, so choosing one of the free themes takes off a Theme that's equipped.
+      if (settingsChange.theme !== undefined) await cosmetics.equip(account.accountId, "theme", null);
       await changeAccountSettings(account, settingsChange);
       reply({ ok: true });
     });
@@ -174,6 +194,28 @@ export const handleGameSockets = (
 
     onCommand("leaderboard", async (_args, reply) => {
       reply({ ok: true, leaderboard: await profiles.leaderboard(accountId) });
+    });
+
+    onCommand("locker", async (_args, reply) => {
+      if (!account) return reply({ ok: false, reason: "notSignedIn" });
+      reply({ ok: true, locker: await cosmetics.lockerOf(account.accountId) });
+    });
+
+    onCommand("buyCosmetic", async ([cosmeticId], reply) => {
+      if (!account) return reply({ ok: false, reason: "notSignedIn" });
+      if (typeof cosmeticId !== "string") return reply({ ok: false, reason: "cosmeticNotForSale" });
+      reply(await cosmetics.buy(account.accountId, cosmeticId));
+    });
+
+    onCommand("equipCosmetic", async ([slot, cosmeticId], reply) => {
+      if (!account) return reply({ ok: false, reason: "notSignedIn" });
+      if (!isSlot(slot)) return reply({ ok: false, reason: "invalidSlot" });
+      if (typeof cosmeticId !== "string" && cosmeticId !== null) return reply({ ok: false, reason: "cosmeticNotOwned" });
+      const result = await cosmetics.equip(account.accountId, slot, cosmeticId);
+      // A Theme is only ever sent to the Account's own tabs, and anything else is shown to everyone in a Game with it.
+      if (result.ok && slot === "theme") await sendAccount(account);
+      else if (result.ok) await gameService.withActiveGamesOfAccount(account.accountId, (game) => sendToPlayers(game));
+      reply(result);
     });
 
     /** The ID of the Account whose Profile `player` asks for, by its Profile ref, or as a Player in their newest Game. */
@@ -196,7 +238,7 @@ export const handleGameSockets = (
     if (!account) socket.emit("account", null);
     else {
       const [settings, balance] = await Promise.all([findSettings(account.accountId), findBalance(account.accountId)]);
-      socket.emit("account", { playerName: account.playerName, settings });
+      socket.emit("account", toAccountSnapshot(account, settings));
       socket.emit("balance", balance);
     }
 
@@ -211,7 +253,7 @@ export const handleGameSockets = (
     const showingEndedGame = auth.showingEndedGame === true;
     await gameService.withLastGame(playerId, (game) => {
       if (game && isActive(game) && isFirstTab) sendToPlayers(game);
-      else if (game && (isActive(game) || showingEndedGame)) socket.emit("game", toSnapshot(game, playerId, isAway));
+      else if (game && (isActive(game) || showingEndedGame)) socket.emit("game", toSnapshot(game, playerId, playersNow));
       else socket.emit("noActiveGame");
     });
   });
@@ -244,7 +286,7 @@ export const handleGameSockets = (
     }
   };
 
-  return { isAway };
+  return playersNow;
 };
 
 /**

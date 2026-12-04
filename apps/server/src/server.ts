@@ -13,6 +13,7 @@ import { Server } from "socket.io";
 import { createMemoryAccountStore, type AccountStore } from "./account-store.js";
 import { createAchievements } from "./achievements.js";
 import type { Config } from "./config.js";
+import { createCosmetics } from "./cosmetics.js";
 import { handleDebugGames } from "./debug-games.js";
 import { withDevClock, withDevPay } from "./dev-settings.js";
 import { createGameNotifier } from "./game-notifier.js";
@@ -52,7 +53,7 @@ export interface GameServerOptions {
    * as the server runs, unless it's given.
    */
   accounts?: AccountStore;
-  /** Every amount, cap and reset time Coins and XP are paid by: Ludo's own unless it's given, as tests do. */
+  /** Every amount, price, cap and reset time Coins and XP are paid by: Ludo's own unless it's given, as tests do. */
   economy?: EconomyConfig;
   /** The Achievements that Accounts can earn: Ludo's own unless they're given, as tests do. */
   achievements?: Achievements;
@@ -108,12 +109,14 @@ export const createGameServer = (config: Config, options: GameServerOptions = {}
     economy,
     now,
   );
+  const cosmetics = createCosmetics(accounts, notifier, economy, now);
   identifyPlayers(io, {
     sessionCookieName: config.sessionCookieName,
     checkSession: options.checkSession,
     markSeen: (accountId, claimGame) => accounts.markSeen(accountId, signUpBonusFor(claimGame, economy), now()),
     grantAchievements: achievements.grantOnConnecting,
     findShownTitle: (accountId) => accounts.findShownTitle(accountId),
+    loadCosmetics: cosmetics.load,
   });
   io.on("connection", (socket) => {
     // Every command expects a reply. One sent without a callback for it would crash the server when answered,
@@ -136,9 +139,17 @@ export const createGameServer = (config: Config, options: GameServerOptions = {}
   );
   // Long enough for a Game that stalls until the Player tells the AI to carry on (ADR-0008).
   const aiPlayers = createAiPlayers(gameService, notifier, options.aiPlayerIdleTimeout ?? 15 * 60_000);
-  const { isAway } = handleGameSockets(io, gameService, notifier, aiPlayers.isConnected, accounts, profiles);
-  handleDebugGames(app, gameService, isAway);
-  handleGameMcp(app, gameService, notifier, aiPlayers, isAway, config.webAppUrl, {
+  const playersNow = handleGameSockets(
+    io,
+    gameService,
+    notifier,
+    aiPlayers.isConnected,
+    accounts,
+    profiles,
+    cosmetics,
+  );
+  handleDebugGames(app, gameService, playersNow);
+  handleGameMcp(app, gameService, notifier, aiPlayers, playersNow, config.webAppUrl, {
     waitForTurn: options.waitForTurnTimeout ?? 30_000,
     sessionIdle: options.sessionIdleTimeout ?? 15 * 60_000,
     paceAiPlayers: options.paceAiPlayers ?? true,

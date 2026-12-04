@@ -28,8 +28,10 @@ const tablesIn = async (schema: string) => {
 describe("migrating", () => {
   it("puts every Ludo table in the ludo schema, with what has run, and nothing in public", async () => {
     expect(await tablesIn("ludo")).toEqual([
+      "account_cosmetics",
       "account_settings",
       "account_titles",
+      "equipped_cosmetics",
       "game_leaves",
       "game_result_players",
       "game_results",

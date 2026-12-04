@@ -1,5 +1,6 @@
 // The economy (ADR-0012): what its config holds, and the rules worked out from it, the payout for a finished Game and
 // the day the Coin cap counts. The values Ludo runs with are in `config/economy.ts`.
+import type { CosmeticConfig } from "./cosmetics.js";
 import type { GameMode } from "./rules.js";
 
 /** Some Coins and XP. */
@@ -12,8 +13,8 @@ export interface Prize {
 export type PlayerCount = 2 | 3 | 4;
 
 /**
- * Every amount, threshold, cap and reset time Coins and XP are paid by, in one config, so the server, which awards
- * them, and the web app, which shows them, never disagree.
+ * Every amount, price, threshold, cap and reset time Coins and XP are paid by, in one config, so the server, which
+ * awards and charges them, and the web app, which shows them, never disagree.
  */
 export interface EconomyConfig {
   /** What a Game pays, for each Game mode, in the same shape for every one, so one rule pays them all. */
@@ -43,6 +44,11 @@ export interface EconomyConfig {
    * at no XP, so each Level takes `2 × growth` more than the one before.
    */
   levelCurve: LevelCurve;
+  /**
+   * The Cosmetics there are, by the id the database keeps for each Account that owns one. An id is never renamed or used
+   * again, as the database would still have it: a Cosmetic that's dropped is retired instead.
+   */
+  cosmetics: Record<string, CosmeticConfig>;
 }
 
 /** The two numbers the Level curve is worked out from (ADR-0017). */

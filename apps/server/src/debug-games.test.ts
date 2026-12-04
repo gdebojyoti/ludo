@@ -55,7 +55,16 @@ describe("the debug list of Games", () => {
       createdAt: "2026-01-01T00:00:00.000Z",
       updatedAt: "2026-01-01T00:00:00.000Z",
       players: [
-        { label, joinedVia: "webApp", playerName: "Luna Lovegood", isHost: true, away: false, signedIn: false, title: null },
+        {
+          label,
+          joinedVia: "webApp",
+          playerName: "Luna Lovegood",
+          isHost: true,
+          away: false,
+          signedIn: false,
+          title: null,
+          cosmetics: {},
+        },
       ],
       board: null,
     }]);
@@ -83,8 +92,8 @@ describe("the debug list of Games", () => {
       state: "playing",
       gameCode: null,
       players: [
-        { label, playerName: "Luna Lovegood", isHost: true, away: false, signedIn: false, title: null },
-        { label, playerName: "Ginny Weasley", isHost: false, away: false, signedIn: false, title: null },
+        { label, playerName: "Luna Lovegood", isHost: true, away: false, signedIn: false, title: null, cosmetics: {} },
+        { label, playerName: "Ginny Weasley", isHost: false, away: false, signedIn: false, title: null, cosmetics: {} },
       ],
       board: {
         turn: 0,

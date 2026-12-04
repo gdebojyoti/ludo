@@ -1,9 +1,24 @@
-// The Account store in Postgres, in the `ludo` schema's `seen_accounts`, `account_settings`, `ledger` and `account_titles`
-// tables.
-import { isTitleId, weekLength, type AchievementId, type Prize, type Settings } from "@ludo/shared";
+// The Account store in Postgres, in the `ludo` schema's `seen_accounts`, `account_settings`, `ledger`, `account_titles`,
+// `account_cosmetics` and `equipped_cosmetics` tables.
+import {
+  isTitleId,
+  weekLength,
+  type AchievementId,
+  type EquippedCosmetics,
+  type Prize,
+  type Settings,
+  type Slot,
+} from "@ludo/shared";
 import type pg from "pg";
 
-import { capped, recorded, type AccountStore, type LeaderboardPlace, type LedgerEntry } from "./account-store.js";
+import {
+  capped,
+  recorded,
+  type AccountStore,
+  type LeaderboardPlace,
+  type LedgerEntry,
+  type OwnedCosmetic,
+} from "./account-store.js";
 
 interface LedgerRow {
   coins: number;
@@ -12,6 +27,7 @@ interface LedgerRow {
   game_id: string | null;
   against_humans: boolean | null;
   achievement_id: string | null;
+  cosmetic_id: string | null;
   created_at: Date;
 }
 
@@ -68,9 +84,8 @@ export const createPostgresAccountStore = (pool: pg.Pool): AccountStore => {
       return row?.settings ?? {};
     },
     payForGame: (pay, cap) => inTransaction(pool, async (client) => {
-      // A lock on the Account until the transaction ends, so a second Game paid at the same moment waits, and then counts
-      // this one's Coins towards the cap. Postgres keys such a lock by a number, worked out here from the Account's ID.
-      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))", [pay.accountId]);
+      // So a second Game paid at the same moment waits, and then counts this one's Coins towards the cap.
+      await lockAccount(client, pay.accountId);
       const { rows: [row] } = await client.query<{ earned: number }>(
         `SELECT coalesce(sum(coins), 0)::integer AS earned FROM ledger
          WHERE account_id = $1 AND source = 'game' AND created_at >= $2`,
@@ -128,7 +143,7 @@ export const createPostgresAccountStore = (pool: pg.Pool): AccountStore => {
     },
     findLedger: async (accountId) => {
       const { rows } = await pool.query<LedgerRow>(
-        `SELECT coins, xp, source, game_id, against_humans, achievement_id, created_at FROM ledger
+        `SELECT coins, xp, source, game_id, against_humans, achievement_id, cosmetic_id, created_at FROM ledger
          WHERE account_id = $1 ORDER BY created_at, id`,
         [accountId],
       );
@@ -227,7 +242,67 @@ export const createPostgresAccountStore = (pool: pg.Pool): AccountStore => {
       );
       return rowCount === 1;
     },
+    buyCosmetic: (accountId, cosmeticId, price, at) => inTransaction(pool, async (client) => {
+      // So of two bought at the same moment, the second sees the Coins the first left.
+      await lockAccount(client, accountId);
+      const { rowCount: ownedCount } = await client.query(
+        "SELECT 1 FROM account_cosmetics WHERE account_id = $1 AND cosmetic_id = $2",
+        [accountId, cosmeticId],
+      );
+      if (ownedCount === 1) return { result: "alreadyOwned" };
+      if ((await balanceOf(client, accountId)).coins < price) return { result: "notEnoughCoins" };
+      await client.query(
+        `INSERT INTO ledger (account_id, coins, xp, source, cosmetic_id, created_at)
+         VALUES ($1, $2, 0, 'cosmetic', $3, $4)`,
+        [accountId, -price, cosmeticId, at],
+      );
+      await client.query(
+        "INSERT INTO account_cosmetics (account_id, cosmetic_id, source, obtained_at) VALUES ($1, $2, 'bought', $3)",
+        [accountId, cosmeticId, at],
+      );
+      return { result: "bought", balance: await balanceOf(client, accountId) };
+    }),
+    findOwnedCosmetics: async (accountId) => {
+      const { rows } = await pool.query<{ cosmetic_id: string; source: OwnedCosmetic["source"]; obtained_at: Date }>(
+        `SELECT cosmetic_id, source, obtained_at FROM account_cosmetics
+         WHERE account_id = $1 ORDER BY obtained_at, cosmetic_id COLLATE "C"`,
+        [accountId],
+      );
+      return rows.map((row) => ({ cosmeticId: row.cosmetic_id, source: row.source, at: row.obtained_at.toISOString() }));
+    },
+    findEquippedCosmetics: (accountId) => equippedBy(pool, accountId),
+    equipCosmetic: (accountId, slot, cosmeticId) => inTransaction(pool, async (client) => {
+      if (cosmeticId === null) {
+        await client.query("DELETE FROM equipped_cosmetics WHERE account_id = $1 AND slot = $2", [accountId, slot]);
+        return equippedBy(client, accountId);
+      }
+      // Adds no row if the Account doesn't own the Cosmetic.
+      const { rowCount } = await client.query(
+        `INSERT INTO equipped_cosmetics (account_id, slot, cosmetic_id)
+         SELECT account_id, $2, cosmetic_id FROM account_cosmetics WHERE account_id = $1 AND cosmetic_id = $3
+         ON CONFLICT (account_id, slot) DO UPDATE SET cosmetic_id = EXCLUDED.cosmetic_id`,
+        [accountId, slot, cosmeticId],
+      );
+      return rowCount === 1 ? equippedBy(client, accountId) : null;
+    }),
   };
+};
+
+/**
+ * Locks the Account until the transaction ends, so another that locks it waits until then. Postgres keys such a lock by a
+ * number, worked out here from the Account's ID.
+ */
+const lockAccount = async (client: pg.PoolClient, accountId: string) => {
+  await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))", [accountId]);
+};
+
+/** What the Account has equipped, read through the pool, or through one connection in a transaction. */
+const equippedBy = async (db: pg.Pool | pg.PoolClient, accountId: string): Promise<EquippedCosmetics> => {
+  const { rows } = await db.query<{ slot: Slot; cosmetic_id: string }>(
+    "SELECT slot, cosmetic_id FROM equipped_cosmetics WHERE account_id = $1",
+    [accountId],
+  );
+  return Object.fromEntries(rows.map((row) => [row.slot, row.cosmetic_id]));
 };
 
 /** The Account's Coin balance and all its XP, read through the pool, or through one connection in a transaction. */
@@ -249,6 +324,7 @@ const fromLedgerRow = (row: LedgerRow): LedgerEntry => {
     gameId: row.game_id,
     againstHumans: row.against_humans,
     achievementId: row.achievement_id,
+    cosmeticId: row.cosmetic_id,
     at: row.created_at.toISOString(),
   };
 };
