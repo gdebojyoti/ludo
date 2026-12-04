@@ -181,7 +181,9 @@ describe("a Profile opened from the Leaderboard", () => {
     expect(await ginnyTab.playerProfile({ profileRef: lunaEntry?.profileRef ?? "" })).toEqual({
       ok: true,
       profile: {
+        playerName: "Luna Lovegood",
         title: null,
+        cosmetics: {},
         level: 1,
         stats: {
           classic: { played: 1, won: 1, captures: 0, tokensHome: 0 },

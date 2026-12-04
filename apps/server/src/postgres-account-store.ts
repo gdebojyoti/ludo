@@ -215,6 +215,14 @@ export const createPostgresAccountStore = (pool: pg.Pool): AccountStore => {
       );
       return rowCount === 1;
     },
+    findProfileRefs: async (accountIds) => {
+      if (accountIds.length === 0) return new Map();
+      const { rows } = await pool.query<{ account_id: string; profile_ref: string }>(
+        "SELECT account_id, profile_ref FROM seen_accounts WHERE account_id = ANY($1::uuid[])",
+        [accountIds],
+      );
+      return new Map(rows.map((row) => [row.account_id, row.profile_ref]));
+    },
     findAccountByProfileRef: async (profileRef) => {
       // Anything that isn't a UUID can't be a Profile ref, and Postgres would refuse to compare it with one.
       if (!uuidPattern.test(profileRef)) return null;

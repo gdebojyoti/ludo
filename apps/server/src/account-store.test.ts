@@ -383,6 +383,18 @@ describe.each([
       expect(await store().findAccountByProfileRef(ginnyRef ?? "")).toBe(ginny);
     });
 
+    it("finds the Profile refs of any Accounts it has seen, on the Leaderboard or not, leaving out the rest", async () => {
+      const [luna, ginny] = [await newAccount(), await newAccount()];
+      await pay(luna, 200);
+
+      const refs = await store().findProfileRefs([luna, ginny, randomUUID()]);
+
+      expect([...refs.keys()].sort()).toEqual([luna, ginny].sort());
+      expect(refs.get(luna)).toBe((await leaderboard()).top.find(({ accountId }) => accountId === luna)?.profileRef);
+      expect(await store().findAccountByProfileRef(refs.get(ginny) ?? "")).toBe(ginny);
+      expect(await store().findProfileRefs([])).toEqual(new Map());
+    });
+
     it("finds no Account by a Profile ref it never gave", async () => {
       expect(await store().findAccountByProfileRef(randomUUID())).toBeNull();
       expect(await store().findAccountByProfileRef("not a ref")).toBeNull();
