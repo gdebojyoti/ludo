@@ -9,6 +9,8 @@ interface ResultRow {
   game_id: string;
   mode: GameMode;
   turns_played: number;
+  rounds: number | null;
+  counts: boolean;
   ended_at: Date;
 }
 
@@ -31,8 +33,9 @@ export const createPostgresGameResultStore = (pool: pg.Pool): GameResultStore =>
       try {
         await client.query("BEGIN");
         await client.query(
-          "INSERT INTO game_results (game_id, mode, turns_played, ended_at) VALUES ($1, $2, $3, $4)",
-          [result.gameId, result.mode, result.turnsPlayed, result.endedAt],
+          `INSERT INTO game_results (game_id, mode, turns_played, rounds, counts, ended_at)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
+          [result.gameId, result.mode, result.turnsPlayed, result.rounds, result.counts, result.endedAt],
         );
         for (const player of result.players) {
           await client.query(
@@ -63,7 +66,7 @@ export const createPostgresGameResultStore = (pool: pg.Pool): GameResultStore =>
     },
     findResult: async (gameId) => {
       const { rows: [row] } = await pool.query<ResultRow>(
-        "SELECT game_id, mode, turns_played, ended_at FROM game_results WHERE game_id = $1",
+        "SELECT game_id, mode, turns_played, rounds, counts, ended_at FROM game_results WHERE game_id = $1",
         [gameId],
       );
       if (!row) return undefined;
@@ -84,7 +87,7 @@ export const createPostgresGameResultStore = (pool: pg.Pool): GameResultStore =>
            sum(captures)::integer AS captures,
            sum(tokens_home)::integer AS tokens_home
          FROM game_result_players JOIN game_results USING (game_id)
-         WHERE account_id = $1
+         WHERE account_id = $1 AND game_results.counts
          GROUP BY game_results.mode`,
         [accountId],
       );
@@ -126,7 +129,7 @@ const recordsAgainst = `
   FROM game_result_players own
   JOIN game_result_players rival ON rival.game_id = own.game_id AND rival.account_id <> own.account_id
   JOIN game_results ON game_results.game_id = own.game_id
-  WHERE own.account_id = $1`;
+  WHERE own.account_id = $1 AND game_results.counts`;
 
 interface ModeStatsRow {
   mode: GameMode;
@@ -148,6 +151,8 @@ const fromRows = (row: ResultRow, players: PlayerRow[]): GameResult => {
     gameId: row.game_id,
     mode: row.mode,
     turnsPlayed: row.turns_played,
+    rounds: row.rounds,
+    counts: row.counts,
     endedAt: row.ended_at.toISOString(),
     players: players.map(fromPlayerRow),
   };

@@ -4,15 +4,18 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startServer, type Player, type TestServer } from "./testing.js";
 
 // Values of the tests' own, so tuning the real economy never breaks a test. A Game won by forfeit pays from its first
-// Turn, so a Game won by every other Player Leaving at once pays its winner, 100 XP, or 50 against an AI Player.
+// Round, so a Game won by every other Player Leaving at once pays its winner, 100 XP, or 50 against an AI Player.
 const noBonuses = { captureBonus: { coins: 0, xp: 0 }, tokenHomeBonus: { coins: 0, xp: 0 } };
 const winnerFirst: [Prize, ...Prize[]] = [{ coins: 20, xp: 100 }, { coins: 5, xp: 40 }];
-const payout = { prizes: { 2: winnerFirst, 3: winnerFirst, 4: winnerFirst }, ...noBonuses };
+const payout = {
+  prizes: { 2: winnerFirst, 3: winnerFirst, 4: winnerFirst },
+  ...noBonuses,
+  minRoundsBeforeForfeitPays: 0,
+};
 
 const economy: EconomyConfig = {
   payouts: { classic: payout, oneKillWin: payout },
   aiXpFraction: 0.5,
-  minTurnsBeforeForfeitPays: 0,
   dailyCoinCap: 200,
   dailyReset: { utcOffsetMinutes: 330 },
   weeklyReset: { weekday: 3, utcOffsetMinutes: 330 },
@@ -176,6 +179,7 @@ describe("a Profile opened from the Leaderboard", () => {
     expect(await ginnyTab.playerProfile({ profileRef: lunaEntry?.profileRef ?? "" })).toEqual({
       ok: true,
       profile: {
+        title: null,
         level: 1,
         stats: {
           classic: { played: 1, won: 1, captures: 0, tokensHome: 0 },

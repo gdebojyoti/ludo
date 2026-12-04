@@ -5,6 +5,7 @@ import Avatar from "./Avatar";
 import { BalanceContext } from "./balance";
 import { closeOnScrimTap } from "./dialog";
 import { playerSheetMessages, profileMessages } from "./messages";
+import PlayerTitle from "./PlayerTitle";
 import { placeholderOtherProfile, placeholderProfile, showPlaceholderProfile } from "./profilePlaceholder";
 import { usePlayerProfile } from "./profiles";
 import StatsByMode from "./StatsByMode";
@@ -26,7 +27,7 @@ interface Props {
 // The Player's Profile, as anyone in their Game sees it, in a sheet that slides up from the bottom of the screen over a
 // scrim, opened by tapping their avatar, on phones only, or an entry on the Leaderboard, where on desktop it's a card in
 // the middle of the window instead. A tap on the scrim, above it, closes it, as does Escape. For a
-// Player signed in to an Account, their Level, their stats and the viewer's record against them, from the server as it
+// Player signed in to an Account, their Title, Level, stats and the viewer's record against them, from the server as it
 // opens, and the parts that don't exist yet, made up, if the placeholder is switched on (profilePlaceholder.ts); for a
 // Guest, that they have none. The viewer's own Level comes from their XP, as everywhere else.
 export default function PlayerSheet({ ref, player, opened, playerName, signedIn, isOwn }: Props) {
@@ -42,11 +43,7 @@ export default function PlayerSheet({ ref, player, opened, playerName, signedIn,
     if (!signedIn) return <span className="text-[13px] text-ludo-ink-muted">{profileMessages.guest}</span>;
     return (
       <>
-        {showPlaceholder && (
-          <span className="text-xs font-bold tracking-[0.12em] text-ludo-ink-muted uppercase">
-            {profileMessages.placeholderTitle}
-          </span>
-        )}
+        {profile?.title && <PlayerTitle title={profile.title} className="text-xs text-ludo-ink-muted" />}
         {level && (
           <span
             className="mt-0.5 inline-flex h-[22px] items-center rounded-full bg-ludo-card-sunk px-[9px] text-xs

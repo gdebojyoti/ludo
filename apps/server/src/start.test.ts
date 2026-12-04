@@ -16,7 +16,15 @@ afterEach(async () => {
 const inYard = Array.from({ length: 4 }, () => ({ area: "yard" }));
 
 /** A Seat before the Game is won: nobody in it has Left, is Away or signed in, or has a Standing or earnings yet. */
-const seatInPlay = { left: false, away: false, signedIn: false, aiPlayer: false, standing: null, earnings: null };
+const seatInPlay = {
+  left: false,
+  away: false,
+  signedIn: false,
+  aiPlayer: false,
+  title: null,
+  standing: null,
+  earnings: null,
+};
 
 const emptySeat = { ...seatInPlay, playerName: null, tokens: [] };
 
@@ -32,8 +40,8 @@ describe("the Host starting the Game", () => {
 
     expect(reply).toEqual({ ok: true });
     const players = [
-      { playerName: "Luna Lovegood", isHost: true, away: false, signedIn: false },
-      { playerName: "Ginny Weasley", isHost: false, away: false, signedIn: false },
+      { playerName: "Luna Lovegood", isHost: true, away: false, signedIn: false, title: null },
+      { playerName: "Ginny Weasley", isHost: false, away: false, signedIn: false, title: null },
     ];
     const seats = [
       { ...seatInPlay, playerName: "Luna Lovegood", tokens: inYard },

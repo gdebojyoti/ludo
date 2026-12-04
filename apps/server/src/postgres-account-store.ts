@@ -1,5 +1,6 @@
-// The Account store in Postgres, in the `ludo` schema's `seen_accounts`, `account_settings` and `ledger` tables.
-import type { Prize, Settings } from "@ludo/shared";
+// The Account store in Postgres, in the `ludo` schema's `seen_accounts`, `account_settings`, `ledger` and `account_titles`
+// tables.
+import { isTitleId, type Prize, type Settings } from "@ludo/shared";
 import type pg from "pg";
 
 import { capped, recorded, type AccountStore, type LeaderboardPlace, type LedgerEntry } from "./account-store.js";
@@ -135,6 +136,42 @@ export const createPostgresAccountStore = (pool: pg.Pool): AccountStore => {
         [profileRef],
       );
       return row?.account_id ?? null;
+    },
+    findShownTitle: async (accountId) => {
+      const { rows } = await pool.query<{ title_id: string }>(
+        "SELECT title_id FROM account_titles WHERE account_id = $1 ORDER BY given_at DESC, title_id",
+        [accountId],
+      );
+      // A Title dropped from the config stays in the table, but is no longer shown.
+      return rows.map((row) => row.title_id).find(isTitleId) ?? null;
+    },
+    giveTitle: (accountId, titleId, exclusive, at) => inTransaction(pool, async (client) => {
+      // A lock on the Title until the transaction ends, so of two gives of it at the same moment, the second sees the
+      // first's row, and an exclusive Title can't end up with two holders.
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))", [`title:${titleId}`]);
+      const { rowCount: seenCount } = await client.query(
+        "SELECT 1 FROM seen_accounts WHERE account_id = $1",
+        [accountId],
+      );
+      if (seenCount !== 1) return "notSeen";
+      const { rows: holders } = await client.query<{ account_id: string }>(
+        "SELECT account_id FROM account_titles WHERE title_id = $1",
+        [titleId],
+      );
+      if (holders.some((holder) => holder.account_id === accountId)) return "alreadyHeld";
+      if (exclusive && holders.length > 0) return "heldByAnother";
+      await client.query(
+        "INSERT INTO account_titles (account_id, title_id, source, given_at) VALUES ($1, $2, 'given', $3)",
+        [accountId, titleId, at],
+      );
+      return "given";
+    }),
+    takeBackTitle: async (accountId, titleId) => {
+      const { rowCount } = await pool.query(
+        "DELETE FROM account_titles WHERE account_id = $1 AND title_id = $2 AND source = 'given'",
+        [accountId, titleId],
+      );
+      return rowCount === 1;
     },
   };
 };

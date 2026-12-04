@@ -3,6 +3,7 @@ import { economyConfig, levelOf, type OwnProfileSnapshot, type Prize } from "@lu
 import avatarFrame from "../cosmetics/avatar frames/_test/backgrounds.gallery_mls_yellowframe.png";
 import Avatar from "./Avatar";
 import { profileMessages } from "./messages";
+import PlayerTitle from "./PlayerTitle";
 import { placeholderProfile, showPlaceholderProfile } from "./profilePlaceholder";
 import { useOwnProfile } from "./profiles";
 import { seatView } from "./seatView";
@@ -20,8 +21,8 @@ interface Props {
 }
 
 // What's on a signed-in Player's Profile, below its title: on the Profile tab on phones, and in the Profile dialog on
-// desktop. Their Player name, Level, XP, stats and Rivals are real, and Sign out. The parts that don't exist yet are
-// made up when the placeholder is switched on (profilePlaceholder.ts), and left out otherwise.
+// desktop. Their Player name, Title, Level, XP, stats and Rivals are real, and Sign out. The parts that don't exist yet
+// are made up when the placeholder is switched on (profilePlaceholder.ts), and left out otherwise.
 export default function AccountProfile({ playerName, balance, opened }: Props) {
   const profile = placeholderProfile;
   const progress = balance && levelOf(balance.xp, economyConfig);
@@ -45,10 +46,8 @@ export default function AccountProfile({ playerName, balance, opened }: Props) {
             {playerName}
             {showPlaceholderProfile && profile.supporter && <SupporterBadge />}
           </h2>
-          {showPlaceholderProfile && (
-            <span className="text-xs font-bold tracking-[0.12em] text-ludo-accent-light uppercase">
-              {profileMessages.placeholderTitle}
-            </span>
+          {fetched.state === "loaded" && fetched.value.title && (
+            <PlayerTitle title={fetched.value.title} className="text-xs text-ludo-accent-light" />
           )}
         </div>
         {progress && (

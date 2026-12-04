@@ -3,7 +3,7 @@
 // with an in-memory version for the server tests, so they don't need a database.
 import { randomUUID } from "node:crypto";
 
-import type { Earnings, Prize, Settings } from "@ludo/shared";
+import { isTitleId, type Earnings, type Prize, type Settings, type TitleId } from "@ludo/shared";
 
 import { compare } from "./game-results.js";
 
@@ -90,6 +90,29 @@ export interface AccountStore {
   findLeaderboard: (since: Date, size: number, viewerAccountId: string | null) => Promise<Leaderboard>;
   /** The ID of the Account with this Profile ref, or null if no Account has it. */
   findAccountByProfileRef: (profileRef: string) => Promise<string | null>;
+  /**
+   * The Title the Account shows (ADR-0019): for now, the newest it holds that's still one of Ludo's Titles. Null if it
+   * holds none.
+   */
+  findShownTitle: (accountId: string) => Promise<TitleId | null>;
+  /**
+   * Gives the Account this Title, from Ludo's owner, unless Ludo has never seen the Account, it already holds the Title,
+   * or the Title is `exclusive` and another Account holds it. Of two gives of one Title at the same moment, the second
+   * waits for the first.
+   */
+  giveTitle: (accountId: string, titleId: TitleId, exclusive: boolean, at: Date) => Promise<GiveTitleResult>;
+  /** Takes back a Title Ludo's owner gave the Account, and says whether it held it. */
+  takeBackTitle: (accountId: string, titleId: TitleId) => Promise<boolean>;
+}
+
+/** What giving a Title did: gave it, or why not. */
+export type GiveTitleResult = "given" | "notSeen" | "alreadyHeld" | "heldByAnother";
+
+/** A Title an Account holds, and when it was given. */
+interface HeldTitle {
+  accountId: string;
+  titleId: TitleId;
+  at: Date;
 }
 
 /** The in-memory store, which also lists the Accounts it has seen, so a test can check what was kept. */
@@ -103,6 +126,7 @@ export const createMemoryAccountStore = (): MemoryAccountStore => {
   const seen = new Map<string, string>();
   const settings = new Map<string, Partial<Settings>>();
   const ledger: Array<LedgerEntry & { accountId: string }> = [];
+  let titles: HeldTitle[] = [];
 
   const entriesOf = (accountId: string) => ledger.filter((entry) => entry.accountId === accountId);
 
@@ -165,6 +189,27 @@ export const createMemoryAccountStore = (): MemoryAccountStore => {
     },
     findAccountByProfileRef: async (profileRef) => {
       return [...seen].find(([, ref]) => ref === profileRef)?.[0] ?? null;
+    },
+    findShownTitle: async (accountId) => {
+      // As Postgres orders them: the newest first, then by id, so two given at the same moment always come out in one
+      // order.
+      const held = titles
+        .filter((title) => title.accountId === accountId && isTitleId(title.titleId))
+        .sort((one, other) => other.at.getTime() - one.at.getTime() || compare(one.titleId, other.titleId));
+      return held[0]?.titleId ?? null;
+    },
+    giveTitle: async (accountId, titleId, exclusive, at) => {
+      if (!seen.has(accountId)) return "notSeen";
+      const holders = titles.filter((title) => title.titleId === titleId);
+      if (holders.some((title) => title.accountId === accountId)) return "alreadyHeld";
+      if (exclusive && holders.length > 0) return "heldByAnother";
+      titles.push({ accountId, titleId, at });
+      return "given";
+    },
+    takeBackTitle: async (accountId, titleId) => {
+      const before = titles.length;
+      titles = titles.filter((title) => title.accountId !== accountId || title.titleId !== titleId);
+      return titles.length < before;
     },
     seenAccounts: () => [...seen.keys()],
   };

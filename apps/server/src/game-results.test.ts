@@ -29,6 +29,8 @@ const aResult = (): GameResult => ({
   gameId: randomUUID(),
   mode: "oneKillWin",
   turnsPlayed: 27,
+  rounds: 9,
+  counts: true,
   endedAt: "2026-11-26T10:15:30.125Z",
   players: [
     { seat: 0, joinedVia: "webApp", accountId: randomUUID(), standing: 2, captures: 0, tokensHome: 0, left: false },
@@ -75,6 +77,9 @@ describe.each([
       gameId: randomUUID(),
       mode: "classic",
       turnsPlayed: 1,
+      rounds: 1,
+      // Only one Player joined through the web app.
+      counts: false,
       endedAt: "2026-11-26T23:59:59.999Z",
       players: [
         { seat: 0, joinedVia: "webApp", accountId: null, standing: 1, captures: 3, tokensHome: 4, left: false },
@@ -97,6 +102,14 @@ describe.each([
         { seat: 3, joinedVia: "webApp", accountId: leaver, standing: 3, captures: 0, tokensHome: 0, left: true },
       ],
     };
+
+    await store().save(result);
+
+    expect(await store().findResult(result.gameId)).toEqual(result);
+  });
+
+  it("keeps a result with no Rounds, as one kept before Rounds were counted has", async () => {
+    const result = { ...aResult(), rounds: null };
 
     await store().save(result);
 
@@ -129,6 +142,8 @@ describe.each([
       gameId: randomUUID(),
       mode,
       turnsPlayed: 40,
+      rounds: 20,
+      counts: true,
       endedAt,
       players: players.map(([accountId, standing, captures, tokensHome], seat) => ({
         seat,
@@ -192,6 +207,17 @@ describe.each([
       expect(await store().findRecord(ginny, luna)).toEqual({ wins: 1, losses: 2 });
       expect(await store().findRecord(luna, cho)).toEqual({ wins: 0, losses: 0 });
       expect(await store().findRecord(luna, luna)).toEqual({ wins: 0, losses: 0 });
+    });
+
+    it("leaves the results that don't count out of its stats, Rivals and records (ADR-0018)", async () => {
+      const [luna, ginny, cho] = [randomUUID(), randomUUID(), randomUUID()];
+      await store().save(resultOf("2026-12-01T10:00:00.000Z", "classic", [[luna, 1, 2, 4], [ginny, 2, 1, 0]]));
+      const notCounted = resultOf("2026-12-01T11:00:00.000Z", "classic", [[luna, 1, 5, 4], [cho, 2, 0, 0]]);
+      await store().save({ ...notCounted, counts: false });
+
+      expect((await store().findStats(luna)).classic).toEqual({ played: 1, won: 1, captures: 2, tokensHome: 4 });
+      expect(await store().findRivals(luna, 10)).toEqual([{ accountId: ginny, wins: 1, losses: 0 }]);
+      expect(await store().findRecord(luna, cho)).toEqual({ wins: 0, losses: 0 });
     });
   });
 

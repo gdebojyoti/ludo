@@ -25,6 +25,7 @@ const economy: EconomyConfig = {
       },
       captureBonus: { coins: 2, xp: 3 },
       tokenHomeBonus: { coins: 1, xp: 2 },
+      minRoundsBeforeForfeitPays: 5,
     },
     oneKillWin: {
       // Only the winner's and 2nd's: the rest repeat 2nd's.
@@ -35,10 +36,10 @@ const economy: EconomyConfig = {
       },
       captureBonus: { coins: 0, xp: 0 },
       tokenHomeBonus: { coins: 0, xp: 0 },
+      minRoundsBeforeForfeitPays: 2,
     },
   },
   aiXpFraction: 0.5,
-  minTurnsBeforeForfeitPays: 10,
   dailyCoinCap: 200,
   dailyReset: { utcOffsetMinutes: 330 },
   weeklyReset: { weekday: 3, utcOffsetMinutes: 330 },
@@ -48,7 +49,7 @@ const economy: EconomyConfig = {
   levelCurve: { base: 100, growth: 5 },
 };
 
-/** A Player who finished a 4-Player Classic Game against humans, played for 30 Turns, in this Standing. */
+/** A Player who finished a 4-Player Classic Game against humans, played for 8 Rounds, in this Standing. */
 const finished = (standing: number, changes: Partial<PayoutFor> = {}): PayoutFor => {
   return {
     mode: "classic",
@@ -56,7 +57,7 @@ const finished = (standing: number, changes: Partial<PayoutFor> = {}): PayoutFor
     standing,
     left: false,
     againstHumans: true,
-    turnsPlayed: 30,
+    rounds: 8,
     endedByForfeit: false,
     captures: 0,
     tokensHome: 0,
@@ -133,16 +134,24 @@ describe("a payout of nothing", () => {
     expect(payout(finished(4, { left: true }), economy)).toEqual({ coins: 0, xp: 0 });
   });
 
-  it("is what everyone earns in a Game ended by forfeit before the minimum number of Turns", () => {
-    expect(payout(finished(1, { endedByForfeit: true, turnsPlayed: 9 }), economy)).toEqual({ coins: 0, xp: 0 });
+  it("is what everyone earns in a Game ended by forfeit before the minimum number of Rounds", () => {
+    expect(payout(finished(1, { endedByForfeit: true, rounds: 4 }), economy)).toEqual({ coins: 0, xp: 0 });
   });
 
-  it("isn't what a Game ended by forfeit at the minimum number of Turns pays", () => {
-    expect(payout(finished(1, { endedByForfeit: true, turnsPlayed: 10 }), economy)).toEqual({ coins: 40, xp: 150 });
+  it("isn't what a Game ended by forfeit at the minimum number of Rounds pays", () => {
+    expect(payout(finished(1, { endedByForfeit: true, rounds: 5 }), economy)).toEqual({ coins: 40, xp: 150 });
+  });
+
+  it("takes each Game mode's own minimum number of Rounds", () => {
+    // One Kill Win's minimum is 2 Rounds, and Classic's 5.
+    const forfeitIn = (mode: PayoutFor["mode"]) => finished(1, { mode, players: 2, endedByForfeit: true, rounds: 2 });
+
+    expect(payout(forfeitIn("oneKillWin"), economy)).toEqual({ coins: 15, xp: 60 });
+    expect(payout(forfeitIn("classic"), economy)).toEqual({ coins: 0, xp: 0 });
   });
 
   it("isn't what a Game won early, but not by forfeit, pays", () => {
-    const quickWin = finished(1, { mode: "oneKillWin", players: 2, turnsPlayed: 3 });
+    const quickWin = finished(1, { mode: "oneKillWin", players: 2, rounds: 1 });
 
     expect(payout(quickWin, economy)).toEqual({ coins: 15, xp: 60 });
   });
@@ -166,18 +175,18 @@ describe("why a payout is less than the Standing pays against humans", () => {
     expect(payoutReason(finished(1), economy)).toBeNull();
   });
 
-  it("is that the Game ended too early, when it ended by forfeit before the minimum number of Turns", () => {
-    expect(payoutReason(finished(1, { endedByForfeit: true, turnsPlayed: 9 }), economy)).toBe("endedEarly");
+  it("is that the Game ended too early, when it ended by forfeit before the minimum number of Rounds", () => {
+    expect(payoutReason(finished(1, { endedByForfeit: true, rounds: 4 }), economy)).toBe("endedEarly");
   });
 
   it("is only that the Game ended too early, even when every opponent was an AI Player, as it pays nothing", () => {
-    const againstAi = finished(1, { endedByForfeit: true, turnsPlayed: 9, againstHumans: false });
+    const againstAi = finished(1, { endedByForfeit: true, rounds: 4, againstHumans: false });
 
     expect(payoutReason(againstAi, economy)).toBe("endedEarly");
   });
 
-  it("is nothing for a Game ended by forfeit at the minimum number of Turns", () => {
-    expect(payoutReason(finished(1, { endedByForfeit: true, turnsPlayed: 10 }), economy)).toBeNull();
+  it("is nothing for a Game ended by forfeit at the minimum number of Rounds", () => {
+    expect(payoutReason(finished(1, { endedByForfeit: true, rounds: 5 }), economy)).toBeNull();
   });
 
   it("is that every opponent was an AI Player", () => {

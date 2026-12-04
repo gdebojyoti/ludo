@@ -29,6 +29,7 @@ describe("migrating", () => {
   it("puts every Ludo table in the ludo schema, with what has run, and nothing in public", async () => {
     expect(await tablesIn("ludo")).toEqual([
       "account_settings",
+      "account_titles",
       "game_result_players",
       "game_results",
       "ledger",

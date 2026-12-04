@@ -1,6 +1,7 @@
 import type { Seat, SnapshotSeat } from "@ludo/shared";
 import { boardMessages, commonMessages } from "./messages";
 import PlayerAvatar from "./PlayerAvatar";
+import PlayerTitle from "./PlayerTitle";
 import { seatView } from "./seatView";
 
 interface Props {
@@ -17,7 +18,7 @@ interface Props {
 }
 
 export default function PlayerCard({ seat, seatNumber, seatsFromViewer, mirrored, isTurn, detail }: Props) {
-  const { playerName, left, away } = seat;
+  const { playerName, left, away, title } = seat;
   const direction = mirrored ? "flex-row-reverse text-right" : "";
 
   // What's under the Player name: whether they Left or are Away, which matters more than the detail it replaces, and is
@@ -59,8 +60,16 @@ export default function PlayerCard({ seat, seatNumber, seatsFromViewer, mirrored
         signedIn={seat.signedIn}
         isOwn={seatsFromViewer === 0}
       />
-      <span className={`flex min-w-0 flex-col gap-0.5 ${mirrored ? "items-end" : ""}`}>
-        <span className="line-clamp-2 text-sm leading-tight font-semibold wrap-anywhere">{playerName}</span>
+      {/* A Title takes a line of its own, so the Player name keeps to one, and the card its height. */}
+      <span className={`flex min-w-0 flex-col ${title ? "" : "gap-0.5"} ${mirrored ? "items-end" : ""}`}>
+        <span
+          className={`${title ? "line-clamp-1" : "line-clamp-2"} text-sm leading-tight font-semibold wrap-anywhere`}
+        >
+          {playerName}
+        </span>
+        {title && (
+          <PlayerTitle title={title} className="line-clamp-1 text-[9px] leading-tight text-ludo-accent-light" />
+        )}
         {belowName()}
       </span>
     </div>

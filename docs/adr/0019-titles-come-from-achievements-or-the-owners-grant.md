@@ -5,11 +5,12 @@ An Account gets a Title in one of two ways only: by earning an Achievement that 
 ## Achievements
 
 - **Each is earned once,** and never repeats or is taken away. It gives XP, and can give Coins, a Cosmetic or a Title too. Its Coins and XP are recorded in the ledger as from that Achievement (ADR-0012): its Coins are outside the Coin cap, and its XP counts towards Levels but not the Leaderboard, which counts only Games against humans.
-- **Topping the weekly Leaderboard is one,** earned the first time an Account finishes a week first, or tied first, with a Title. Topping it again earns nothing more. As the server can sleep through the weekly reset, it closes every week that has ended since the last one it closed when it next runs, so no week is missed.
-- **Only Games that count earn them** (ADR-0017), so none is earned against only AI Players or in a Game won by forfeit too soon.
+- **Topping the weekly Leaderboard is one,** earned the first time an Account finishes a week first, or tied first, with a Title. Topping it again earns nothing more. Every past week can be worked out from the ledger, so, like any other, it's granted when the Account next plays or connects after its week ends, even if the server slept through the reset.
+- **Only Games that count earn them** (ADR-0018), so none is earned against only AI Players or in a Game won by forfeit too soon.
 - **Streaks are kept for each Game mode** that has them turned on in the config, never across Game modes. Each win adds one, a loss or Leaving ends it, and a Game that doesn't count is skipped.
 - **An Achievement is earned when its Game ends,** after the Game's result is kept, as its condition reads the kept Games, and the Player is told then. A Player who reaches 100 Captures on the first Turn of a Game earns that Achievement when the Game ends, not at the Capture: a restart loses every Game in play (ADR-0004), which then pays nothing, so it mustn't have promised anything.
-- **Every condition is worked out from what's kept:** the Games that count and the ledger. So when an Achievement is added, a backfill awards it to every Account that already meets it, from Games played before it existed. Running the backfill again awards nothing twice, so it's also how one missed when a result couldn't be kept is caught up. A backfilled Achievement is dated the day the backfill ran, as Steam's are. An Achievement whose condition needs something not kept, such as three Captures in one Turn, needs that kept first, and can be met only by Games played after.
+- **Achievements are granted by reconciling, as Level rewards are (ADR-0017):** the server grants an Account every Achievement whose condition it meets and that it hasn't earned yet, for each Account in a Game once that Game's result is kept, and again when the Account connects. Granting one already earned does nothing. It's checked after the result is kept rather than with the payment of XP, as Level rewards are, because a Game's result is kept apart from its payment, so the payment may come first.
+- **So nothing needs backfilling.** Every condition is worked out from what's kept: the Games that count and the ledger. An Account that already meets an Achievement when it's added, from Games played before it existed, is granted it the next time it plays or connects, and so is one whose grant failed, or whose Game's result couldn't be kept at first. It's dated the day it's granted, as Steam's are. An Achievement whose condition needs something not kept, such as three Captures in one Turn, needs that kept first, and can be met only by Games played after.
 
 ## Titles
 
@@ -24,7 +25,8 @@ An Account gets a Title in one of two ways only: by earning an Achievement that 
 
 - **A Title for every week's Leaderboard winner, or one held only until the next week's:** rejected, as Achievements are earned once. Things earned more than once, such as Destiny 2's triumphs and seals, would be a separate feature, and could be a third way to get a Title.
 - **Awarding an Achievement at the moment its condition is met:** rejected, as totals are kept only when a Game ends, and a Game the server loses would have promised a reward that never came.
-- **Dating a backfilled Achievement by the Game that met it:** rejected, for the day it was actually awarded.
+- **A backfill script, run whenever an Achievement is added:** rejected for reconciling, the way Level rewards are granted (ADR-0017), which catches up a missed grant too, with no script to remember to run.
+- **Dating an Achievement granted late by the Game that met it:** rejected, for the day it was actually granted.
 - **Titles defined in the database, so a new one needs no deploy:** rejected, as new Titles are rare, and a config is reviewed and type-checked, so a reward can't name a Title that doesn't exist.
 - **An admin screen for giving Titles:** rejected for a script, as there are only a few to give.
 

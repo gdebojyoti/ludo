@@ -1,14 +1,34 @@
-import { economyConfig, levelOf, maxRivals, type GameMode, type ModeStats } from "@ludo/shared";
+import {
+  economyConfig,
+  levelOf,
+  maxRivals,
+  type EconomyConfig,
+  type GameMode,
+  type GameModePayout,
+  type ModeStats,
+  type Prize,
+} from "@ludo/shared";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { startServer, type Connection, type Player, type TestServer } from "./testing.js";
+
+// The real economy, but for what a Game pays, of the tests' own: nothing, and counting from its first Round, so a Game
+// every other Player Leaves at once counts (ADR-0018), and each Account's XP stays its Sign-up bonus.
+const nothing: [Prize, ...Prize[]] = [{ coins: 0, xp: 0 }];
+const paysNothing: GameModePayout = {
+  prizes: { 2: nothing, 3: nothing, 4: nothing },
+  captureBonus: { coins: 0, xp: 0 },
+  tokenHomeBonus: { coins: 0, xp: 0 },
+  minRoundsBeforeForfeitPays: 0,
+};
+const economy: EconomyConfig = { ...economyConfig, payouts: { classic: paysNothing, oneKillWin: paysNothing } };
 
 let server: TestServer;
 
 beforeEach(async () => {
   // A clock a second on each time it's read, so each Game ends after the one before.
   let tick = 0;
-  server = await startServer({ now: () => new Date(Date.UTC(2026, 11, 1) + tick++ * 1000) });
+  server = await startServer({ now: () => new Date(Date.UTC(2026, 11, 1) + tick++ * 1000), economy });
 });
 
 afterEach(async () => {
@@ -24,8 +44,7 @@ const signedIn = (name: string): Player => {
 
 /**
  * A Game following `mode` between these Players, the first its Host, each joining in turn, won by the one at `winner`
- * in that order once every other Player Leaves. Returns a tab of each, in the same order. Ended before any Turn was
- * played, it pays nothing, so each Account's XP stays its Sign-up bonus.
+ * in that order once every other Player Leaves. Returns a tab of each, in the same order.
  */
 const playedGame = async (players: Player[], winner: number, mode: GameMode = "classic") => {
   const tabs = await inLobby(players, mode);
@@ -61,6 +80,7 @@ describe("a Player's Profile, opened from their Player in the viewer's Game", ()
     expect(await lunaTab?.playerProfile({ player: 1 })).toEqual({
       ok: true,
       profile: {
+        title: null,
         level: newLevel,
         stats: { classic: { ...none, played: 1 }, oneKillWin: { ...none, played: 2, won: 2 } },
         record: { wins: 1, losses: 2 },
@@ -162,6 +182,7 @@ describe("an Account's own Profile", () => {
     expect(await tab.ownProfile()).toEqual({
       ok: true,
       profile: {
+        title: null,
         stats: { classic: { ...none, played: 4, won: 2 }, oneKillWin: { ...none, played: 1, won: 1 } },
         rivals: [
           { playerName: "Ginny Weasley", wins: 1, losses: 1 },
@@ -186,7 +207,7 @@ describe("an Account's own Profile", () => {
 
   it("has a Rival whose name `accounts` doesn't have with no Player name", async () => {
     await server.close();
-    server = await startServer({ findAccountNames: async () => new Map() });
+    server = await startServer({ findAccountNames: async () => new Map(), economy });
     const luna = signedIn("Luna Lovegood");
     await playedGame([luna, signedIn("Ginny Weasley")], 0);
     const tab = await server.playerWithNoGame(luna);
@@ -198,5 +219,48 @@ describe("an Account's own Profile", () => {
     const tab = await server.playerWithNoGame();
 
     expect(await tab.ownProfile()).toEqual({ ok: false, reason: "notSignedIn" });
+  });
+});
+
+describe("an Account's Title (ADR-0019)", () => {
+  /** A Player signed in to a new Account with this Google name, which Ludo has seen, as it connected, and its ID. */
+  const seenAccount = async (name: string) => {
+    const player = server.createPlayer();
+    const accountId = player.signIn({ name });
+    await server.playerWithNoGame(player);
+    return { player, accountId };
+  };
+
+  it("is on its Profile, as anyone sees it and as its own: the newest it holds, or none", async () => {
+    const luna = await seenAccount("Luna Lovegood");
+    const ginny = await seenAccount("Ginny Weasley");
+    await server.giveTitle(luna.accountId, "elPresidente", new Date("2026-12-01T10:00:00.000Z"));
+    await server.giveTitle(luna.accountId, "firstLady", new Date("2026-12-01T11:00:00.000Z"));
+
+    expect(await (await server.playerWithNoGame(luna.player)).ownProfile())
+      .toMatchObject({ ok: true, profile: { title: "First Lady" } });
+    const [, guestTab] = await inLobby([luna.player, server.createPlayer(), ginny.player]);
+    expect(await guestTab?.playerProfile({ player: 0 })).toMatchObject({ ok: true, profile: { title: "First Lady" } });
+    expect(await guestTab?.playerProfile({ player: 2 })).toMatchObject({ ok: true, profile: { title: null } });
+  });
+
+  it("is on its Player in the Lobby and its Seat in play, from the connection after it's given", async () => {
+    const luna = await seenAccount("Luna Lovegood");
+    await server.giveTitle(luna.accountId, "elPresidente", new Date("2026-12-01T10:00:00.000Z"));
+    const host = await server.playerWithNoGame(luna.player);
+    const created = await host.createGame("Luna Lovegood");
+    if (!created.ok || created.game.gameCode === null) throw new Error("The Game should be in the Lobby");
+    const guest = await server.playerWithNoGame();
+    const joined = await guest.joinGame(created.game.gameCode, "Ginny Weasley");
+
+    expect(joined).toMatchObject({
+      ok: true,
+      game: { players: [{ playerName: "Luna Lovegood", title: "El Presidente" }, { title: null }] },
+    });
+    await host.startGame();
+    let message = await guest.nextMessage();
+    while (message.event !== "game" || !message.game.board) message = await guest.nextMessage();
+    // Two Players sit opposite each other, in Seats 0 and 2.
+    expect(message.game.board.seats.map(({ title }) => title)).toEqual(["El Presidente", null, null, null]);
   });
 });

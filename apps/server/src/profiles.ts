@@ -15,6 +15,7 @@ import type { AccountStore, LeaderboardPlace } from "./account-store.js";
 import type { Clock } from "./game-service.js";
 import type { GameResultStore } from "./game-results.js";
 import { playerNameFrom } from "./identity.js";
+import { titleName } from "./snapshot.js";
 import type { FindAccountNames } from "./sessions.js";
 
 export const createProfiles = (
@@ -30,19 +31,25 @@ export const createProfiles = (
    */
   const profileOf = async (accountId: string, viewerAccountId: string | null): Promise<ProfileSnapshot> => {
     const against = viewerAccountId !== null && viewerAccountId !== accountId;
-    const [balance, stats, record] = await Promise.all([
+    const [balance, titleId, stats, record] = await Promise.all([
       accounts.findBalance(accountId),
+      accounts.findShownTitle(accountId),
       results.findStats(accountId),
       against ? results.findRecord(viewerAccountId, accountId) : null,
     ]);
-    return { level: levelOf(balance.xp, economy).level, stats, record };
+    return { title: titleName(titleId), level: levelOf(balance.xp, economy).level, stats, record };
   };
 
   /** The Account's own Profile, with its Rivals, each by its Player name. */
   const ownProfile = async (accountId: string): Promise<OwnProfileSnapshot> => {
-    const [stats, rivals] = await Promise.all([results.findStats(accountId), results.findRivals(accountId, maxRivals)]);
+    const [titleId, stats, rivals] = await Promise.all([
+      accounts.findShownTitle(accountId),
+      results.findStats(accountId),
+      results.findRivals(accountId, maxRivals),
+    ]);
     const names = await findAccountNames(rivals.map((rival) => rival.accountId));
     return {
+      title: titleName(titleId),
       stats,
       rivals: rivals.map(({ accountId: rivalId, wins, losses }) => {
         const name = names.get(rivalId);

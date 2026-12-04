@@ -1,6 +1,6 @@
 # Whether a Game counts is decided when it ends, and kept
 
-Stats, the record against Rivals, Streaks and Achievements (ADR-0018) are all worked out from the Games an Account has finished, and they must agree on which Games those are. So when a Game ends and its result is kept, the server decides once whether it counts, and keeps that with the result. Everything that reads past Games reads that decision, and never works it out again from the config as it is now. So tuning a value later, such as the minimum number of Rounds, changes only the Games that end after it.
+Stats, the record against Rivals, Streaks and Achievements (ADR-0019) are all worked out from the Games an Account has finished, and they must agree on which Games those are. So when a Game ends and its result is kept, the server decides once whether it counts, and keeps that with the result. Everything that reads past Games reads that decision, and never works it out again from the config as it is now. So tuning a value later, such as the minimum number of Rounds, changes only the Games that end after it.
 
 A Game counts unless one of these is true:
 

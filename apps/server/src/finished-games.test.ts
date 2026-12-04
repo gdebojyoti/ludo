@@ -1,3 +1,4 @@
+import { economyConfig, type EconomyConfig } from "@ludo/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createMemoryGameResultStore } from "./game-results.js";
@@ -5,10 +6,21 @@ import { startServer, type TestServer } from "./testing.js";
 
 const endedAt = "2026-11-26T10:00:00.000Z";
 
+// The real economy, but for a minimum of 2 Rounds before a Game won by forfeit counts, in every Game mode, so tuning the
+// real one never breaks a test.
+const { classic, oneKillWin } = economyConfig.payouts;
+const economy: EconomyConfig = {
+  ...economyConfig,
+  payouts: {
+    classic: { ...classic, minRoundsBeforeForfeitPays: 2 },
+    oneKillWin: { ...oneKillWin, minRoundsBeforeForfeitPays: 2 },
+  },
+};
+
 let server: TestServer;
 
 beforeEach(async () => {
-  server = await startServer({ now: () => new Date(endedAt) });
+  server = await startServer({ now: () => new Date(endedAt), economy });
 });
 
 afterEach(async () => {
@@ -47,6 +59,8 @@ describe("a Classic Game won by bringing every Token Home", () => {
       gameId,
       mode: "classic",
       turnsPlayed: 1,
+      rounds: 1,
+      counts: true,
       endedAt,
       players: [
         { seat: 0, joinedVia: "webApp", accountId: null, standing: 1, captures: 0, tokensHome: 4, left: false },
@@ -74,6 +88,9 @@ describe("a One Kill Win Game won by a Capture", () => {
       gameId,
       mode: "oneKillWin",
       turnsPlayed: 3,
+      // The Host won in their 2nd Turn.
+      rounds: 2,
+      counts: true,
       endedAt,
       players: [
         { seat: 0, joinedVia: "webApp", accountId: null, standing: 1, captures: 1, tokensHome: 0, left: false },
@@ -99,6 +116,9 @@ describe("a Game won by every other Player Leaving", () => {
       gameId,
       mode: "classic",
       turnsPlayed: 2,
+      // Won by forfeit in the joiner's 1st Turn, before the minimum Rounds, so it doesn't count (ADR-0018).
+      rounds: 1,
+      counts: false,
       endedAt,
       players: [
         { seat: 0, joinedVia: "webApp", accountId: null, standing: 2, captures: 0, tokensHome: 1, left: true },
@@ -152,6 +172,9 @@ describe("a Game won by every other Player Leaving", () => {
       gameId,
       mode: "classic",
       turnsPlayed: 3,
+      // 3 Turns in all, but the Host won in their 1st, so it doesn't count.
+      rounds: 1,
+      counts: false,
       endedAt,
       players: [
         { seat: 0, joinedVia: "webApp", accountId: null, standing: 1, captures: 0, tokensHome: 0, left: false },
@@ -159,6 +182,37 @@ describe("a Game won by every other Player Leaving", () => {
         { seat: 2, joinedVia: "mcp", accountId: null, standing: 2, captures: 0, tokensHome: 0, left: true },
       ],
     }]);
+  });
+});
+
+describe("whether a kept Game counts (ADR-0018)", () => {
+  it("counts a Game won by forfeit once its winner has begun the minimum number of Rounds", async () => {
+    // The Host and the joiner each Roll a 1, which no Token can Move by, so the Host begins their 2nd Turn, in which
+    // the joiner Leaves.
+    const { host, joiner } = await gameInPlay("classic", 1, 1);
+    await host.roll();
+    await joiner.roll();
+
+    await joiner.leaveGame();
+
+    expect(await server.gameResults()).toMatchObject([{ turnsPlayed: 3, rounds: 2, counts: true }]);
+  });
+
+  it("doesn't count a Game whose only opponent was an AI Player, though it was won by play", async () => {
+    // The Game code, the first Player, then every Token's journey Home for the Host.
+    const rolls = [0, 1, 2, 3].flatMap(() => tokenJourney);
+    server = await server.restartWithRandomNumbers(42, 0, ...rolls.map((roll) => roll - 1));
+    const { host, gameCode } = await server.hostInLobby();
+    await (await server.connectAi()).joinGame(gameCode);
+    await host.startGame();
+    for (const token of [0, 1, 2, 3]) {
+      for (let roll = 0; roll < tokenJourney.length; roll++) {
+        await host.roll();
+        await host.move(token);
+      }
+    }
+
+    expect(await server.gameResults()).toMatchObject([{ rounds: 1, counts: false }]);
   });
 });
 

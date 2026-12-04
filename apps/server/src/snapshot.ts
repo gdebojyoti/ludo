@@ -2,12 +2,14 @@
 import {
   legalMoves,
   standings,
+  titleConfig,
   type EarningsSnapshot,
   type SeatEarnings,
   type GameSnapshot,
   type SnapshotBoard,
   type SnapshotPlayer,
   type SnapshotSeat,
+  type TitleId,
 } from "@ludo/shared";
 
 import type { Game, GameBoard, GamePlayer, GameSeat } from "./game-store.js";
@@ -58,6 +60,7 @@ export const toSnapshotPlayer = (game: Game, player: GamePlayer, isAway: IsAway)
     isHost: player.playerId === game.hostId,
     away: isAway(player.playerId),
     signedIn: player.accountId !== null,
+    title: titleName(player.titleId),
   };
 };
 
@@ -80,6 +83,7 @@ const toSnapshotSeat = (game: Game, seat: GameSeat, standing: number | null, isA
     away: seat.playerId !== null && isAway(seat.playerId),
     signedIn: seat.accountId !== null,
     aiPlayer: seat.joinedVia === "mcp",
+    title: titleName(seat.titleId),
     tokens: seat.tokens,
     standing,
     earnings: toSeatEarnings(game, player),
@@ -120,4 +124,12 @@ const toSnapshotBoard = (game: Game, board: GameBoard, playerId: string, isAway:
     extraRoll: game.state === "playing" && !board.rolled && board.lastRoll?.seat === board.turn,
     winner: board.winner,
   };
+};
+
+/**
+ * What every Player is shown of a Title: its name, from the config, sent as it's written so a web app older than the
+ * server still shows a Title added since. None for no Title.
+ */
+export const titleName = (titleId: TitleId | null): string | null => {
+  return titleId === null ? null : titleConfig[titleId].name;
 };

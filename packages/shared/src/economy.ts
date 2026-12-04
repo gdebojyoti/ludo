@@ -20,8 +20,6 @@ export interface EconomyConfig {
   payouts: Record<GameMode, GameModePayout>;
   /** The fraction of its XP a Game pays when every opponent is an AI Player, rounded down. Such a Game pays no Coins. */
   aiXpFraction: number;
-  /** The fewest Turns a Game ended by forfeit must have begun for it to pay anyone. */
-  minTurnsBeforeForfeitPays: number;
   /** The most Coins an Account can earn from Games in a day. Coins bought and the Sign-up bonus don't count. */
   dailyCoinCap: number;
   /** When each day the Coin cap counts starts: 00:00 at this many minutes ahead of UTC. */
@@ -64,6 +62,11 @@ export interface GameModePayout {
   captureBonus: Prize;
   /** What each of a Player's Tokens Home at the end adds to their pay. */
   tokenHomeBonus: Prize;
+  /**
+   * The fewest Rounds a Game won by forfeit must have begun for it to pay anyone, or count at all (ADR-0018). A Game won
+   * by play counts however short it is.
+   */
+  minRoundsBeforeForfeitPays: number;
 }
 
 /** What a Player's payout is worked out from, once the Game is won. */
@@ -77,8 +80,8 @@ export interface PayoutFor {
   left: boolean;
   /** Whether at least one other Player joined through the web app, as a Guest or an Account. */
   againstHumans: boolean;
-  /** How many Turns were played, counting the one the Game ended in. */
-  turnsPlayed: number;
+  /** How many Rounds were played: the winner's own Turns, counting the one the Game ended in. */
+  rounds: number;
   /** Whether the Game was won by every other Player Leaving. */
   endedByForfeit: boolean;
   /** How many opponents' Tokens they Captured. */
@@ -96,10 +99,21 @@ const nothing: Prize = { coins: 0, xp: 0 };
  */
 export const payout = (player: PayoutFor, economy: EconomyConfig): Prize => {
   if (player.left) return nothing;
-  if (player.endedByForfeit && player.turnsPlayed < economy.minTurnsBeforeForfeitPays) return nothing;
+  if (endedTooSoon(player, economy)) return nothing;
   const prize = prizeFor(player, economy);
   if (player.againstHumans) return prize;
   return { coins: 0, xp: Math.floor(prize.xp * economy.aiXpFraction) };
+};
+
+/**
+ * Whether the Game was won by forfeit before its Game mode's minimum Rounds, so it pays no one, and doesn't count
+ * (ADR-0018).
+ */
+export const endedTooSoon = (
+  { mode, endedByForfeit, rounds }: Pick<PayoutFor, "mode" | "endedByForfeit" | "rounds">,
+  economy: EconomyConfig,
+): boolean => {
+  return endedByForfeit && rounds < economy.payouts[mode].minRoundsBeforeForfeitPays;
 };
 
 /** Why a Game paid a Player less than their Standing pays against humans. */
@@ -112,7 +126,7 @@ export type PayoutReason = "endedEarly" | "onlyAiOpponents";
  */
 export const payoutReason = (player: PayoutFor, economy: EconomyConfig): PayoutReason | null => {
   if (player.left) return null;
-  if (player.endedByForfeit && player.turnsPlayed < economy.minTurnsBeforeForfeitPays) return "endedEarly";
+  if (endedTooSoon(player, economy)) return "endedEarly";
   if (!player.againstHumans) return "onlyAiOpponents";
   return null;
 };
