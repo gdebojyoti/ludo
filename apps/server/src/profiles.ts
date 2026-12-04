@@ -86,15 +86,17 @@ export const createProfiles = (
     };
   };
 
-  /** This week's Leaderboard, with the viewer's own place, if they're signed in and on it, each by Player name. */
+  /** This week's Leaderboard, with the viewer's own place, if they're signed in and on it. */
   const leaderboard = async (viewerAccountId: string | null): Promise<LeaderboardSnapshot> => {
     const since = weekStartedAt(now(), economy.weeklyReset);
     const { top, own } = await accounts.findLeaderboard(since, economy.leaderboardSize, viewerAccountId);
-    const names = await findAccountNames([...top, ...(own ? [own] : [])].map(({ accountId }) => accountId));
+    const accountIds = [...top, ...(own ? [own] : [])].map(({ accountId }) => accountId);
+    const [names, avatars] = await Promise.all([findAccountNames(accountIds), cosmetics.findAvatars(accountIds)]);
     const entry = ({ accountId, profileRef, place, weekXp, xp }: LeaderboardPlace): LeaderboardEntry => {
       return {
         place,
         playerName: playerNameOf(accountId, names),
+        avatar: avatars.get(accountId) ?? null,
         level: levelOf(xp, economy).level,
         xp: weekXp,
         profileRef,

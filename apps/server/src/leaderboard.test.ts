@@ -1,6 +1,7 @@
-import type { EconomyConfig, Prize } from "@ludo/shared";
+import type { EconomyConfig, Prize, Slot } from "@ludo/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { createMemoryAccountStore } from "./account-store.js";
 import { startServer, type Player, type TestServer } from "./testing.js";
 
 // Values of the tests' own, so tuning the real economy never breaks a test. A Game won by forfeit pays from its first
@@ -22,7 +23,10 @@ const economy: EconomyConfig = {
   leaderboardSize: 2,
   signUpBonus: { coins: 100, xp: 50 },
   claimExtra: { coins: 60, xp: 250 },
-  cosmetics: {},
+  cosmetics: {
+    owl: { name: "Owl", slot: "avatar", price: 10 },
+    vines: { name: "Vines", slot: "profileFrame", price: 10 },
+  },
   levelRewards: {},
   levelCurve: { base: 200, growth: 0 },
 };
@@ -75,6 +79,13 @@ const gamesPaid = async (accountId: string) => {
   return (await server.ledger(accountId)).filter(({ source }) => source === "game").length;
 };
 
+/** The Player's Account buys the Cosmetic and equips it. */
+const equip = async (player: Player, slot: Slot, cosmeticId: string) => {
+  const tab = await server.playerWithNoGame(player);
+  expect(await tab.buyCosmetic(cosmeticId)).toEqual({ ok: true });
+  expect(await tab.equipCosmetic(slot, cosmeticId)).toEqual({ ok: true });
+};
+
 /** This week's Leaderboard, as a new tab of `viewer`, a new Guest unless it's given, sees it. */
 const leaderboardSeenBy = async (viewer: Player = server.createPlayer()) => {
   const tab = await server.playerWithNoGame(viewer);
@@ -100,8 +111,8 @@ describe("the Leaderboard", () => {
 
     expect(top).toEqual([
       // 50 XP from the Sign-up bonus and 200 from Games: Level 2.
-      { place: 1, playerName: "Luna Lovegood", level: 2, xp: 200, profileRef: expect.any(String) },
-      { place: 2, playerName: "Ginny Weasley", level: 1, xp: 100, profileRef: expect.any(String) },
+      { place: 1, playerName: "Luna Lovegood", avatar: null, level: 2, xp: 200, profileRef: expect.any(String) },
+      { place: 2, playerName: "Ginny Weasley", avatar: null, level: 1, xp: 100, profileRef: expect.any(String) },
     ]);
     expect(own).toBeNull();
   });
@@ -142,8 +153,39 @@ describe("the Leaderboard", () => {
     const { top, own } = await leaderboardSeenBy(cho.player);
 
     expect(top.map(({ playerName }) => playerName)).toEqual(["Luna Lovegood", "Ginny Weasley"]);
-    expect(own).toEqual({ place: 3, playerName: "Cho Chang", level: 1, xp: 100, profileRef: expect.any(String) });
+    expect(own)
+      .toEqual({ place: 3, playerName: "Cho Chang", avatar: null, level: 1, xp: 100, profileRef: expect.any(String) });
     expect((await leaderboardSeenBy(luna.player)).own).toMatchObject({ place: 1, playerName: "Luna Lovegood" });
+  });
+
+  it("has the Avatar each Account has equipped, even if it hasn't connected since the server restarted", async () => {
+    const accounts = createMemoryAccountStore();
+    const restart = async (cosmetics = economy.cosmetics) => {
+      await server.close();
+      server = await startServer({ economy: { ...economy, cosmetics }, now: () => new Date(time), accounts });
+    };
+    await restart();
+    const luna = signedIn("Luna Lovegood");
+    const ginny = signedIn("Ginny Weasley");
+    const cho = signedIn("Cho Chang");
+    for (let game = 0; game < 3; game++) await wins(luna);
+    for (let game = 0; game < 2; game++) await wins(ginny);
+    await wins(cho);
+    await equip(luna.player, "avatar", "owl");
+    await equip(ginny.player, "profileFrame", "vines");
+    await equip(cho.player, "avatar", "owl");
+    await restart();
+    const choAgain = server.createPlayer();
+    choAgain.signIn({ accountId: cho.accountId, name: "Cho Chang" });
+
+    const { top, own } = await leaderboardSeenBy(choAgain);
+
+    expect(top.map(({ avatar }) => avatar)).toEqual(["owl", null]);
+    expect(own).toMatchObject({ place: 3, avatar: "owl" });
+
+    // Once the owl is dropped from the catalogue.
+    await restart({});
+    expect((await leaderboardSeenBy()).top.map(({ avatar }) => avatar)).toEqual([null, null]);
   });
 
   it("has no own place for an Account with no XP from Games against humans this week", async () => {

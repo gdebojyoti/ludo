@@ -189,6 +189,8 @@ export interface AccountStore {
   findOwnedCosmetics: (accountId: string) => Promise<OwnedCosmetic[]>;
   /** The Cosmetic the Account has equipped in each Slot, by its id. A Slot left at its default is left out. */
   findEquippedCosmetics: (accountId: string) => Promise<EquippedCosmetics>;
+  /** The Avatars the Accounts with these IDs have equipped, by Account ID. One with the default is left out. */
+  findAvatars: (accountIds: string[]) => Promise<Map<string, string>>;
   /**
    * Equips the Cosmetic in the Slot, in place of any other, or with null goes back to the Slot's default, and returns all
    * the Account has equipped. Null if the Account doesn't own the Cosmetic, which changes nothing.
@@ -355,6 +357,11 @@ export const createMemoryAccountStore = (): MemoryAccountStore => {
         .sort((one, other) => compare(one.at, other.at) || compare(one.cosmeticId, other.cosmeticId));
     },
     findEquippedCosmetics: async (accountId) => ({ ...equipped.get(accountId) }),
+    findAvatars: async (accountIds) => {
+      return new Map([...equipped].flatMap(([accountId, { avatar }]) => {
+        return avatar !== undefined && accountIds.includes(accountId) ? [[accountId, avatar]] : [];
+      }));
+    },
     equipCosmetic: async (accountId, slot, cosmeticId) => {
       const { [slot]: _, ...others } = equipped.get(accountId) ?? {};
       if (cosmeticId !== null && !owns(accountId, cosmeticId)) return null;

@@ -324,6 +324,8 @@ export interface LeaderboardEntry {
   place: number;
   /** Its Player name, its Google name; null if that has nothing in it to show. */
   playerName: string | null;
+  /** The Avatar it has equipped, by its id in the economy config; null for the default. */
+  avatar: string | null;
   /** Its Level, from all the XP it has. */
   level: number;
   /** The XP it has earned this week, in Games with at least one other human Player. */

@@ -299,6 +299,14 @@ export const createPostgresAccountStore = (pool: pg.Pool): AccountStore => {
       });
     },
     findEquippedCosmetics: (accountId) => equippedBy(pool, accountId),
+    findAvatars: async (accountIds) => {
+      if (accountIds.length === 0) return new Map();
+      const { rows } = await pool.query<{ account_id: string; cosmetic_id: string }>(
+        "SELECT account_id, cosmetic_id FROM equipped_cosmetics WHERE account_id = ANY($1::uuid[]) AND slot = 'avatar'",
+        [accountIds],
+      );
+      return new Map(rows.map((row) => [row.account_id, row.cosmetic_id]));
+    },
     equipCosmetic: (accountId, slot, cosmeticId) => inTransaction(pool, async (client) => {
       if (cosmeticId === null) {
         await client.query("DELETE FROM equipped_cosmetics WHERE account_id = $1 AND slot = $2", [accountId, slot]);
