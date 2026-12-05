@@ -74,6 +74,7 @@ export interface Connection {
   locker: () => Promise<Acknowledgement<{ locker: LockerSnapshot }>>;
   buyCosmetic: (cosmeticId: string) => Promise<Acknowledgement>;
   equipCosmetic: (slot: Slot, cosmeticId: string | null) => Promise<Acknowledgement>;
+  showTitle: (titleId: string | null) => Promise<Acknowledgement>;
   /** Sends a command with any arguments, unchecked by the event types, as no well-behaved client would. */
   sendUnchecked: (event: keyof ClientToServerEvents, ...args: unknown[]) => void;
   /** Closes the connection, like closing the tab. */
@@ -276,6 +277,7 @@ export const startServer = async (
         locker: () => socket.emitWithAck("locker"),
         buyCosmetic: (cosmeticId) => socket.emitWithAck("buyCosmetic", cosmeticId),
         equipCosmetic: (slot, cosmeticId) => socket.emitWithAck("equipCosmetic", slot, cosmeticId),
+        showTitle: (titleId) => socket.emitWithAck("showTitle", titleId),
         sendUnchecked: (event, ...args) => {
           (socket.emit as (event: string, ...args: unknown[]) => void)(event, ...args);
         },

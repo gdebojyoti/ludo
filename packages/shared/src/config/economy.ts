@@ -44,21 +44,30 @@ export const economyConfig: EconomyConfig = {
   // Reaching Level L takes 100 × (L − 1) + 5 × (L − 1)² XP in all (ADR-0017): 105 XP from Level 1, then 10 more for
   // each Level after.
   levelCurve: { base: 100, growth: 5 },
-  // Placeholders until the Cosmetics research settles the catalogue (#63), with ids the real ones won't want. Those with
-  // no price can only be earned.
+  // Placeholders until the Cosmetics research settles the catalogue (#63), with ids the real ones won't want, and names
+  // that say so. Those with no price can only be earned. The Locker lists them in this order. The art of the Avatars and
+  // Profile frames is in the web app's `AvatarArt.tsx` and `ProfileFrame.tsx`. The Avatars are from the Locker's design,
+  // Owl and Fox, named before they had any, drawn as a moon and a leaf. The Yellow Frame is one of the test frames (#113).
   cosmetics: {
-    placeholderGlitter: { name: "Glitter", slot: "tokenFinish", price: 150 },
-    placeholderStripes: { name: "Stripes", slot: "tokenFinish", price: 100 },
-    placeholderOwl: { name: "Owl", slot: "avatar", price: 100 },
-    placeholderFox: { name: "Fox", slot: "avatar", price: 100 },
-    placeholderVines: { name: "Vines", slot: "profileFrame", price: 200 },
-    placeholderMidnight: { name: "Midnight", slot: "theme", price: 300 },
-    placeholderMarble: { name: "Marble", slot: "tokenFinish", price: null },
-    placeholderLaurels: { name: "Laurels", slot: "profileFrame", price: null },
+    placeholderGlitter: { name: "Placeholder Glitter", slot: "tokenFinish", price: 150 },
+    placeholderStripes: { name: "Placeholder Stripes", slot: "tokenFinish", price: 100 },
+    placeholderOwl: { name: "Placeholder Moon", slot: "avatar", price: 100 },
+    placeholderFox: { name: "Placeholder Leaf", slot: "avatar", price: null },
+    placeholderSun: { name: "Placeholder Sun", slot: "avatar", price: 150 },
+    placeholderStar: { name: "Placeholder Star", slot: "avatar", price: 250 },
+    placeholderCrown: { name: "Placeholder Crown", slot: "avatar", price: 400 },
+    placeholderMidnight: { name: "Placeholder Midnight", slot: "theme", price: 300 },
+    placeholderMarble: { name: "Placeholder Marble", slot: "tokenFinish", price: null },
+    placeholderYellowFrame: { name: "Placeholder Yellow Frame", slot: "profileFrame", price: null },
+    placeholderWotChristmasFrame: { name: "Placeholder Xmas Frame", slot: "profileFrame", price: null },
+    placeholderNeonFrame: { name: "Placeholder Neon Frame", slot: "profileFrame", price: null },
+    placeholderNeonBreakoutFrame: { name: "Placeholder Breakout Frame", slot: "profileFrame", price: null },
   },
   // Placeholders too, until the rewards are decided. Only a Cosmetic with no price can be one.
   levelRewards: {
+    3: ["placeholderYellowFrame", "placeholderWotChristmasFrame", "placeholderFox"],
+    4: ["placeholderNeonFrame"],
     5: ["placeholderMarble"],
-    10: ["placeholderLaurels"],
+    15: ["placeholderNeonBreakoutFrame"],
   },
 };

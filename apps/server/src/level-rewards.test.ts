@@ -29,6 +29,10 @@ const economy: EconomyConfig = {
 const morning = "2026-12-04T03:00:00.000Z";
 const noon = "2026-12-04T06:30:00.000Z";
 
+// The rewards of Levels 2 and 3, as the Locker lists them.
+const marble = { cosmeticId: "marble", level: 2 };
+const laurels = { cosmeticId: "laurels", level: 3 };
+
 let accounts: MemoryAccountStore;
 let server: TestServer;
 let time: string;
@@ -82,7 +86,7 @@ describe("a Game that raises an Account's Level", () => {
       { cosmeticId: "marble", source: "level", level: 2, at: morning },
     ]);
     expect(await tab.locker()).toMatchObject({
-      locker: { owned: { tokenFinish: ["marble"], profileFrame: ["laurels"], avatar: [] } },
+      locker: { owned: { tokenFinish: [marble], profileFrame: [laurels], avatar: [] } },
     });
   });
 
@@ -113,7 +117,7 @@ describe("an Account that connects", () => {
     await restart({ levelRewards: { 2: ["marble"], 4: ["raven"] } });
     const tab = await server.playerWithNoGame(signedIn(accountId).player);
 
-    expect(await tab.locker()).toMatchObject({ locker: { owned: { tokenFinish: ["marble"], avatar: [] } } });
+    expect(await tab.locker()).toMatchObject({ locker: { owned: { tokenFinish: [marble], avatar: [] } } });
     expect(await accounts.findOwnedCosmetics(accountId)).toEqual([
       { cosmeticId: "marble", source: "level", level: 2, at: noon },
     ]);
@@ -123,7 +127,7 @@ describe("an Account that connects", () => {
     await restart({ signUpBonus: { coins: 0, xp: 100 } });
     const tab = await server.playerWithNoGame(signedIn().player);
 
-    expect(await tab.locker()).toMatchObject({ locker: { owned: { tokenFinish: ["marble"], profileFrame: [] } } });
+    expect(await tab.locker()).toMatchObject({ locker: { owned: { tokenFinish: [marble], profileFrame: [] } } });
   });
 
   it("keeps what it was granted when the config lowers its Level, or takes the reward away", async () => {
@@ -136,7 +140,7 @@ describe("an Account that connects", () => {
     const tab = await server.playerWithNoGame(signedIn(accountId).player);
 
     expect(await tab.locker()).toMatchObject({
-      locker: { owned: { tokenFinish: ["marble"], profileFrame: ["laurels"] } },
+      locker: { owned: { tokenFinish: [marble], profileFrame: [laurels] } },
     });
     expect(await accounts.findOwnedCosmetics(accountId)).toEqual(granted);
   });

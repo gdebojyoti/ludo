@@ -31,7 +31,12 @@ const morning = "2026-12-04T03:00:00.000Z";
 const emptyLocker: LockerSnapshot = {
   owned: { tokenFinish: [], avatar: [], profileFrame: [], theme: [] },
   equipped: {},
+  titles: [],
+  shownTitle: null,
 };
+
+/** A Cosmetic in the Locker, bought. */
+const bought = (cosmeticId: string) => ({ cosmeticId, level: null });
 
 let server: TestServer;
 
@@ -71,7 +76,7 @@ describe("buying a Cosmetic", () => {
     // Not yet equipped.
     expect(await tab.locker()).toEqual({
       ok: true,
-      locker: { ...emptyLocker, owned: { ...emptyLocker.owned, tokenFinish: ["glitter"] } },
+      locker: { ...emptyLocker, owned: { ...emptyLocker.owned, tokenFinish: [bought("glitter")] } },
     });
     expect((await server.ledger(accountId)).slice(1)).toEqual([{
       coins: -60,
@@ -96,7 +101,9 @@ describe("buying a Cosmetic", () => {
     expect(await tab.buyCosmetic("stripes")).toEqual({ ok: false, reason: "notEnoughCoins" });
 
     expect((await server.ledger(accountId)).map(({ coins }) => coins)).toEqual([100, -60, -30]);
-    expect(await tab.locker()).toMatchObject({ locker: { owned: { tokenFinish: ["glitter"], avatar: ["owl"] } } });
+    expect(await tab.locker()).toMatchObject({
+      locker: { owned: { tokenFinish: [bought("glitter")], avatar: [bought("owl")] } },
+    });
   });
 
   it("can spend the last Coin", async () => {
@@ -168,6 +175,54 @@ describe("equipping a Cosmetic", () => {
     expect(await tab.equipCosmetic("tokenFinish", "owl")).toEqual({ ok: false, reason: "cosmeticNotOwned" });
     expect(await tab.equipCosmetic("title" as "avatar", "owl")).toEqual({ ok: false, reason: "invalidSlot" });
     expect(await equippedIn(tab)).toEqual({});
+  });
+});
+
+describe("the Titles in the Locker (ADR-0019)", () => {
+  it("are those the Account holds, each with the Achievement it's from, none shown until it picks one", async () => {
+    const accounts = createMemoryAccountStore();
+    await server.close();
+    server = await startServer({ economy, accounts, now: () => new Date(morning) });
+    const { accountId, tab } = await signedIn();
+    await server.giveTitle(accountId, "elPresidente", new Date(morning));
+    const legend = { achievementId: "ludoLegend", coins: 0, xp: 0, titleId: "ludoLegend" } as const;
+    await accounts.grantAchievements(accountId, [legend], economy, new Date(morning));
+
+    expect(await tab.locker()).toMatchObject({
+      ok: true,
+      locker: {
+        titles: [
+          { titleId: "elPresidente", achievementId: null },
+          { titleId: "ludoLegend", achievementId: "ludoLegend" },
+        ],
+        shownTitle: null,
+      },
+    });
+    expect(await tab.showTitle("ludoLegend")).toEqual({ ok: true });
+    expect(await tab.locker()).toMatchObject({ locker: { shownTitle: "ludoLegend" } });
+    expect(await tab.showTitle(null)).toEqual({ ok: true });
+    expect(await tab.locker()).toMatchObject({ locker: { shownTitle: null } });
+  });
+
+  it("can't show one the Account doesn't hold, or that isn't one of Ludo's, which leaves the one shown", async () => {
+    const { accountId, tab } = await signedIn();
+    await server.giveTitle(accountId, "elPresidente", new Date(morning));
+    await tab.showTitle("elPresidente");
+
+    for (const titleId of ["firstLady", "headGirl", "toString"]) {
+      expect(await tab.showTitle(titleId)).toEqual({ ok: false, reason: "titleNotHeld" });
+    }
+    tab.sendUnchecked("showTitle", { id: "elPresidente" }, (reply: unknown) => {
+      expect(reply).toEqual({ ok: false, reason: "titleNotHeld" });
+    });
+    await tab.ping();
+    expect(await tab.locker()).toMatchObject({ locker: { shownTitle: "elPresidente" } });
+  });
+
+  it("can't show one for a Guest", async () => {
+    const tab = await server.playerWithNoGame();
+
+    expect(await tab.showTitle(null)).toEqual({ ok: false, reason: "notSignedIn" });
   });
 });
 

@@ -218,6 +218,13 @@ export const handleGameSockets = (
       reply(result);
     });
 
+    // Shown only on Profiles, which are asked for each time they open, so nothing is sent again.
+    onCommand("showTitle", async ([titleId], reply) => {
+      if (!account) return reply({ ok: false, reason: "notSignedIn" });
+      if (typeof titleId !== "string" && titleId !== null) return reply({ ok: false, reason: "titleNotHeld" });
+      reply(await cosmetics.showTitle(account.accountId, titleId));
+    });
+
     /** The ID of the Account whose Profile `player` asks for, by its Profile ref, or as a Player in their newest Game. */
     const profileIdOf = async (player: unknown) => {
       if (typeof player === "object" && player !== null && "profileRef" in player) {

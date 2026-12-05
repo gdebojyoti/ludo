@@ -1,6 +1,7 @@
 // Cosmetics: what each Account owns and has equipped, bought with Coins from the economy config's catalogue, or given by
-// its Level (ADR-0017).
+// its Level (ADR-0017). With them in the Locker, the Titles it holds, and the one it shows (ADR-0019).
 import {
+  isTitleId,
   slots,
   type Acknowledgement,
   type CosmeticConfig,
@@ -93,16 +94,27 @@ export const createCosmetics = (
     return inCatalogue(equippedBy.get(accountId) ?? {}).theme ?? null;
   };
 
-  /** The Cosmetics the Account owns, and has equipped. */
+  /** The Cosmetics the Account owns, and has equipped, and the Titles it holds, and shows. */
   const lockerOf = async (accountId: string): Promise<LockerSnapshot> => {
-    const [cosmetics, equipped] = await Promise.all([
+    const [cosmetics, equipped, titles, shownTitle] = await Promise.all([
       accounts.findOwnedCosmetics(accountId),
       accounts.findEquippedCosmetics(accountId),
+      accounts.findHeldTitles(accountId),
+      accounts.findShownTitle(accountId),
     ]);
-    const cosmeticIds = cosmetics.map(({ cosmeticId }) => cosmeticId);
-    const ownedIn = (slot: Slot) => cosmeticIds.filter((cosmeticId) => findCosmetic(cosmeticId)?.slot === slot);
+    const ownedIn = (slot: Slot) => cosmetics
+      .filter(({ cosmeticId }) => findCosmetic(cosmeticId)?.slot === slot)
+      .map(({ cosmeticId, level }) => ({ cosmeticId, level }));
     const owned = Object.fromEntries(slots.map((slot) => [slot, ownedIn(slot)])) as LockerSnapshot["owned"];
-    return { owned, equipped: inCatalogue(equipped) };
+    // Leaves out any Title since dropped from the config, which can no longer be shown.
+    const held = titles.flatMap(({ titleId, achievementId }) => (isTitleId(titleId) ? [{ titleId, achievementId }] : []));
+    return { owned, equipped: inCatalogue(equipped), titles: held, shownTitle };
+  };
+
+  /** Shows the Title on the Account's Profile (ADR-0019), or with null shows none. */
+  const showTitle = async (accountId: string, titleId: string | null): Promise<Acknowledgement> => {
+    if (titleId !== null && !isTitleId(titleId)) return { ok: false, reason: "titleNotHeld" };
+    return await accounts.showTitle(accountId, titleId) ? { ok: true } : { ok: false, reason: "titleNotHeld" };
   };
 
   /** Buys the Cosmetic with the Account's Coins, and sends every tab signed in to the Account its new balance. */
@@ -132,7 +144,7 @@ export const createCosmetics = (
     return { ok: true };
   });
 
-  return { load, grantLevelRewards, shownBy, findShownBy, findAvatars, themeOf, lockerOf, buy, equip };
+  return { load, grantLevelRewards, shownBy, findShownBy, findAvatars, themeOf, lockerOf, buy, equip, showTitle };
 };
 
 export type Cosmetics = ReturnType<typeof createCosmetics>;

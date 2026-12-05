@@ -412,7 +412,7 @@ describe.each([
       return accountId;
     };
 
-    it("records each with what it gives, and its Title, as from it, the newest found first", async () => {
+    it("records each with what it gives, and its Title, as from it, not yet shown, the newest found first", async () => {
       const luna = await seenAccount();
 
       expect(await store().grantAchievements(luna, [firstWin], economy, new Date(morning))).toEqual(["firstWin"]);
@@ -427,7 +427,10 @@ describe.each([
         { achievementId: "ludoLegend", at: noon },
         { achievementId: "firstWin", at: morning },
       ]);
-      expect(await store().findShownTitle(luna)).toBe("ludoLegend");
+      expect(await store().findHeldTitles(luna)).toEqual([
+        { titleId: "ludoLegend", achievementId: "ludoLegend", at: noon },
+      ]);
+      expect(await store().findShownTitle(luna)).toBeNull();
     });
 
     it("grants each once, leaving one already earned as it was", async () => {
@@ -460,6 +463,7 @@ describe.each([
       const luna = await seenAccount();
       await store().grantAchievements(luna, [legend], economy, new Date(morning));
 
+      expect(await store().showTitle(luna, "ludoLegend")).toBe(true);
       expect(await store().takeBackTitle(luna, "ludoLegend")).toBe(false);
       expect(await store().findShownTitle(luna)).toBe("ludoLegend");
     });
@@ -720,14 +724,51 @@ describe.each([
       expect(await store().findShownTitle(await seenAccount())).toBeNull();
     });
 
-    it("shows the newest Title the Account holds, and the one before once that's taken back", async () => {
+    it("shows none until the Account's Player picks one it holds, then that one, until they pick another", async () => {
       const accountId = await seenAccount();
       await give(accountId, "elPresidente", { at: morning });
       await give(accountId, "firstLady", { at: noon });
 
-      expect(await store().findShownTitle(accountId)).toBe("firstLady");
-      expect(await store().takeBackTitle(accountId, "firstLady")).toBe(true);
+      expect(await store().findShownTitle(accountId)).toBeNull();
+      expect(await store().showTitle(accountId, "elPresidente")).toBe(true);
       expect(await store().findShownTitle(accountId)).toBe("elPresidente");
+      expect(await store().showTitle(accountId, "firstLady")).toBe(true);
+      expect(await store().findShownTitle(accountId)).toBe("firstLady");
+      expect(await store().showTitle(accountId, null)).toBe(true);
+      expect(await store().findShownTitle(accountId)).toBeNull();
+    });
+
+    it("shows no Title the Account doesn't hold, leaving the one it shows as it was", async () => {
+      const [luna, ginny] = [await seenAccount(), await seenAccount()];
+      await give(luna, "elPresidente");
+      await give(ginny, "firstLady");
+      await store().showTitle(luna, "elPresidente");
+
+      expect(await store().showTitle(luna, "firstLady")).toBe(false);
+      expect(await store().findShownTitle(luna)).toBe("elPresidente");
+    });
+
+    it("shows none once the Title it shows is taken back", async () => {
+      const accountId = await seenAccount();
+      await give(accountId, "elPresidente");
+      await store().showTitle(accountId, "elPresidente");
+
+      expect(await store().takeBackTitle(accountId, "elPresidente")).toBe(true);
+      expect(await store().findShownTitle(accountId)).toBeNull();
+      // Given back, it isn't shown again until it's picked again.
+      await give(accountId, "elPresidente");
+      expect(await store().findShownTitle(accountId)).toBeNull();
+    });
+
+    it("finds the Titles the Account holds, the first it got first, each with the Achievement it's from", async () => {
+      const accountId = await seenAccount();
+      await give(accountId, "firstLady", { at: noon });
+      await give(accountId, "elPresidente", { at: morning });
+
+      expect(await store().findHeldTitles(accountId)).toEqual([
+        { titleId: "elPresidente", achievementId: null, at: morning },
+        { titleId: "firstLady", achievementId: null, at: noon },
+      ]);
     });
 
     it("gives a Title only to an Account it has seen, and only once", async () => {
@@ -737,7 +778,7 @@ describe.each([
       await store().markSeen(accountId, signUpBonus, economy, new Date(morning));
       expect(await give(accountId, "elPresidente")).toBe("given");
       expect(await give(accountId, "elPresidente")).toBe("alreadyHeld");
-      expect(await store().findShownTitle(accountId)).toBe("elPresidente");
+      expect((await store().findHeldTitles(accountId)).map(({ titleId }) => titleId)).toEqual(["elPresidente"]);
     });
 
     it("gives an exclusive Title to one Account at a time, and to another once it's taken back", async () => {
@@ -747,8 +788,8 @@ describe.each([
       expect(await give(ginny, "firstLady", { exclusive: true })).toBe("heldByAnother");
       expect(await store().takeBackTitle(luna, "firstLady")).toBe(true);
       expect(await give(ginny, "firstLady", { exclusive: true })).toBe("given");
-      expect(await store().findShownTitle(luna)).toBeNull();
-      expect(await store().findShownTitle(ginny)).toBe("firstLady");
+      expect(await store().findHeldTitles(luna)).toEqual([]);
+      expect((await store().findHeldTitles(ginny)).map(({ titleId }) => titleId)).toEqual(["firstLady"]);
     });
 
     it("gives a Title that isn't exclusive to as many Accounts as are given it", async () => {

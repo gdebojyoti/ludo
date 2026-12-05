@@ -77,7 +77,7 @@ A goal an **Account** reaches by playing, such as winning five **Games** in a ro
 _Avoid_: trophy, badge, triumph
 
 **Title**:
-A name an **Account** holds and shows on its **Profile**, such as "Weekly Champion", from an **Achievement** or given by Ludo's owner. It can't be bought, and isn't a **Cosmetic**.
+A name an **Account** holds, such as "Weekly Champion", from an **Achievement** or given by Ludo's owner. Its **Player** picks one of those it holds to show on its **Profile**, or none. It can't be bought, and isn't a **Cosmetic**.
 _Avoid_: rank, badge, honorific
 
 **Streak**:
@@ -115,7 +115,7 @@ A **Cosmetic** laid over a **Seat**'s colour on its **Tokens**, such as a patter
 _Avoid_: token skin, token colour
 
 **Locker**:
-Where an **Account** sees the **Cosmetics** it owns, and equips them.
+Where an **Account** sees the **Cosmetics** it owns, and equips them, and picks the **Title** it shows. On screen, it's the **Profile**'s "Customise your look".
 _Avoid_: inventory, collection, wardrobe
 
 **Host perk**:

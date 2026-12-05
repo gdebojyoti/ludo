@@ -1,14 +1,26 @@
 import { createContext, use, useEffect, useState } from "react";
-import type { LeaderboardSnapshot, OwnProfileSnapshot, ProfileOf, ProfileSnapshot } from "@ludo/shared";
+import type {
+  LeaderboardSnapshot,
+  LockerSnapshot,
+  OwnProfileSnapshot,
+  ProfileOf,
+  ProfileSnapshot,
+  Slot,
+  TitleId,
+} from "@ludo/shared";
 
 /**
- * How the web app asks the server for Profiles and the Leaderboard: each resolves to undefined if the server refused,
- * or didn't answer.
+ * How the web app asks the server for Profiles, the Leaderboard and the viewer's Locker, each resolving to undefined if
+ * the server refused, or didn't answer, and how it changes what the viewer wears, each resolving to whether the server
+ * kept the change.
  */
 export interface ProfileRequests {
   playerProfile: (player: ProfileOf) => Promise<ProfileSnapshot | undefined>;
   ownProfile: () => Promise<OwnProfileSnapshot | undefined>;
   leaderboard: () => Promise<LeaderboardSnapshot | undefined>;
+  locker: () => Promise<LockerSnapshot | undefined>;
+  equipCosmetic: (slot: Slot, cosmeticId: string | null) => Promise<boolean>;
+  showTitle: (titleId: TitleId | null) => Promise<boolean>;
 }
 
 /** The requests, for the Profile, the Leaderboard and the sheets deep inside the screens. */
@@ -89,4 +101,25 @@ export const useLeaderboard = (opened: number) => {
   }, [requests, opened]);
 
   return fetchedFrom(answer, opened);
+};
+
+/**
+ * The viewer's own Locker, asked for again each time `opened` goes up, and a way to keep a change the server has
+ * accepted, as if it had sent the Locker again. Nothing is asked while `opened` is 0.
+ */
+export const useLocker = (opened: number) => {
+  const requests = use(ProfilesContext);
+  const [answer, setAnswer] = useState<Answer<LockerSnapshot>>();
+
+  useEffect(() => {
+    if (!requests || opened === 0) return;
+    let current = true;
+    requests.locker().then((value) => current && setAnswer({ opened, value }));
+    return () => {
+      current = false;
+    };
+  }, [requests, opened]);
+
+  const keep = (locker: LockerSnapshot) => setAnswer({ opened, value: locker });
+  return [fetchedFrom(answer, opened), keep] as const;
 };

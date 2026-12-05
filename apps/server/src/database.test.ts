@@ -38,6 +38,7 @@ describe("migrating", () => {
       "ledger",
       "pgmigrations",
       "seen_accounts",
+      "shown_titles",
     ]);
     expect(await tablesIn("public")).toEqual([]);
   });

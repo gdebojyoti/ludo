@@ -1,5 +1,13 @@
-import { achievementConfig, classicRules, playerNameMaxLength, type GameMode, type RejectionReason } from "@ludo/shared";
+import {
+  achievementConfig,
+  classicRules,
+  playerNameMaxLength,
+  type AchievementConfig,
+  type GameMode,
+  type RejectionReason,
+} from "@ludo/shared";
 import type { LeaveText } from "./LeaveButton";
+import type { LockerPart } from "./locker";
 import type { Tab } from "./NavBar";
 import type { ConnectionStatus, Notice } from "./useGameServer";
 
@@ -85,6 +93,7 @@ export const rejectionMessages: Record<RejectionReason, string> = {
   notSignedIn: "Sign in to save your settings to your account.",
   notYourTurn: "It's not your turn.",
   serverError: "Something went wrong on the server. Try again.",
+  titleNotHeld: "You don't hold that Title.",
 };
 
 export const noticeMessages: Record<Notice, string> = {
@@ -144,10 +153,69 @@ export const profileMessages = {
   noAchievements: "None yet.",
   rivalsHeading: "Rivals",
   record: (wins: number, losses: number) => `${plural(wins, "win", "wins")} · ${plural(losses, "loss", "losses")}`,
-  locker: "Locker",
-  lockerDetail: (cosmetics: number) => `${plural(cosmetics, "cosmetic", "cosmetics")} · choose what you wear`,
   signOut: "Sign out",
   signOutFailed: "Signing out isn't working right now. Try again in a moment.",
+};
+
+/** What earns an Achievement, as a Locker sheet says it under a Title still to get, or its name if that's simpler. */
+const earnedBy = ({ name, condition }: AchievementConfig) => {
+  switch (condition.type) {
+    case "wins":
+      return `Win ${plural(condition.count, "game", "games")}`;
+    case "winInEach":
+      return `Win a game of ${list(condition.modes.map(modeName))}`;
+    case "finished":
+      return `Finish ${plural(condition.count, "game", "games")}`;
+    case "captures":
+      return `Capture ${plural(condition.count, "token", "tokens")}`;
+    case "tokensHome":
+      return `Get ${plural(condition.count, "token", "tokens")} home`;
+    case "streak":
+      return `Win ${condition.count.toLocaleString("en")} ${modeName(condition.mode)} games in a row`;
+    case "rivals":
+      return `Have ${plural(condition.count, "rival", "rivals")}`;
+    case "winsAgainstOneRival":
+      return `Beat one rival ${plural(condition.count, "time", "times")}`;
+    case "toppedWeek":
+      return "Top a week's leaderboard";
+    case "oneGame":
+      return name;
+  }
+};
+
+export const lockerMessages = {
+  heading: "Customise your look",
+  parts: { title: "Title", avatar: "Avatar", profileFrame: "Profile frame" } satisfies Record<LockerPart, string>,
+  // Each part's default, which every Player has.
+  defaults: { title: "No title", avatar: "Your initial", profileFrame: "No frame" } satisfies Record<LockerPart, string>,
+  yours: "Yours",
+  moreToGet: "More to get",
+  equipped: "Equipped",
+  // Where something the Player has came from. A Cosmetic bought says nothing.
+  origins: {
+    default: "None",
+    level: (level: number) => `Level ${level} reward`,
+    achievement: "Achievement",
+    given: "Given",
+  },
+  // Under something the Player doesn't have yet: that it's locked, after a lock, as the call to action says what unlocks
+  // it, or its price, its amount followed by the Coin, and named for screen readers.
+  locked: "Locked",
+  earnedBy,
+  price: (price: number) => price.toLocaleString("en"),
+  coins: "coins",
+  // The sheet's call to action, for what's selected. Disabled for something for sale, until buying is built (#87).
+  comingSoon: "Coming soon",
+  equip: (name: string) => `Equip ${name}`,
+  // For each part's default, saying what wearing it does.
+  wearDefault: {
+    title: "Remove title",
+    avatar: "Use your initial",
+    profileFrame: "Remove frame",
+  } satisfies Record<LockerPart, string>,
+  // Disabled, for something locked behind a Level. For an Achievement, it says what earns it.
+  reachLevel: (level: number) => `Reach Level ${level}`,
+  failed: "That can't be changed right now. Try again in a moment.",
 };
 
 export const playerSheetMessages = {

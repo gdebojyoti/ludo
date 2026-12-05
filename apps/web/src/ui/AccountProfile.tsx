@@ -1,12 +1,12 @@
-import { Shirt } from "lucide-react";
-import { economyConfig, levelOf, type OwnProfileSnapshot, type Prize } from "@ludo/shared";
-import avatarFrame from "../cosmetics/avatar frames/_test/backgrounds.gallery_mls_yellowframe.png";
+import { economyConfig, levelOf, titleConfig, type OwnProfileSnapshot, type Prize } from "@ludo/shared";
 import AchievementList from "./AchievementList";
 import Avatar from "./Avatar";
+import LockerSection from "./LockerSection";
 import { profileMessages } from "./messages";
 import PlayerTitle from "./PlayerTitle";
 import { placeholderProfile, showPlaceholderProfile } from "./profilePlaceholder";
-import { useOwnProfile } from "./profiles";
+import ProfileFrame, { framedAvatarLook } from "./ProfileFrame";
+import { useLocker, useOwnProfile } from "./profiles";
 import RivalList from "./RivalList";
 import { seatView } from "./seatView";
 import SignOut from "./SignOut";
@@ -23,34 +23,38 @@ interface Props {
 }
 
 // What's on a signed-in Player's Profile, below its title: on the Profile tab on phones, and in the Profile dialog on
-// desktop. Their Player name, Title, Level, XP, stats, Achievements and Rivals are real, and Sign out. The parts that
-// don't exist yet are made up when the placeholder is switched on (profilePlaceholder.ts), and left out otherwise.
+// desktop. Their Player name, Title, Avatar, Profile frame, Level, XP, stats, Achievements and Rivals are real, and
+// Sign out, and so is their Locker, where they change their look. The Supporter badge, which doesn't exist yet, is made
+// up when the placeholder is switched on (profilePlaceholder.ts), and left out otherwise.
 export default function AccountProfile({ playerName, balance, opened }: Props) {
-  const profile = placeholderProfile;
   const progress = balance && levelOf(balance.xp, economyConfig);
   const fetched = useOwnProfile(opened);
+  // What they wear is shown from their Locker, which keeps each change they make in it.
+  const [fetchedLocker, keepLocker] = useLocker(opened);
+  const locker = fetchedLocker.state === "loaded" ? fetchedLocker.value : undefined;
+  const frame = locker?.equipped.profileFrame;
+  const title = locker?.shownTitle;
 
   return (
     <div className="flex flex-1 flex-col gap-6">
       <section className="flex flex-col items-center gap-2.5 text-center">
-        <span className="relative flex size-20 flex-none items-center justify-center">
+        <span className="relative flex size-23 flex-none items-center justify-center">
           {/* In the viewer's own colour, as their Seat is on every Board they see. */}
           <Avatar
             playerName={playerName}
+            art={locker?.equipped.avatar}
             colours={seatView(0)}
-            className="relative size-18 rounded-none! border-none text-[30px] font-normal!"
+            className={`relative size-18 border-3! text-[30px] font-normal! ${framedAvatarLook(frame)}`}
           />
           {/* In its frame, a Cosmetic, laid over the avatar's edges. */}
-          <img src={avatarFrame} alt="" className="pointer-events-none absolute inset-0 size-full" />
+          {frame && <ProfileFrame cosmeticId={frame} />}
         </span>
         <div className="flex flex-col items-center gap-1">
           <h2 className="m-0 inline-flex items-center gap-2 font-ludo-display text-[26px] font-normal wrap-anywhere">
             {playerName}
-            {showPlaceholderProfile && profile.supporter && <SupporterBadge />}
+            {showPlaceholderProfile && placeholderProfile.supporter && <SupporterBadge />}
           </h2>
-          {fetched.state === "loaded" && fetched.value.title && (
-            <PlayerTitle title={fetched.value.title} className="text-xs text-ludo-accent-light" />
-          )}
+          {title && <PlayerTitle title={titleConfig[title].name} className="text-xs text-ludo-accent-light" />}
         </div>
         {progress && (
           <div className="mt-1.5 flex w-full flex-col gap-[7px]">
@@ -81,6 +85,8 @@ export default function AccountProfile({ playerName, balance, opened }: Props) {
         )}
       </section>
 
+      {locker && <LockerSection playerName={playerName} locker={locker} onChange={keepLocker} />}
+
       {fetched.state === "loaded"
         ? sections(fetched.value)
         : (
@@ -94,12 +100,8 @@ export default function AccountProfile({ playerName, balance, opened }: Props) {
   );
 }
 
-/**
- * The Profile's sections from the server: its stats, Achievements and Rivals, with the made-up Locker after them, if the
- * placeholder is switched on.
- */
+/** The Profile's sections from the server: its stats, Achievements and Rivals. */
 const sections = ({ stats, achievements, rivals }: OwnProfileSnapshot) => {
-  const profile = placeholderProfile;
   return (
     <>
       <section className="flex flex-col gap-3">
@@ -112,21 +114,6 @@ const sections = ({ stats, achievements, rivals }: OwnProfileSnapshot) => {
       <AchievementList achievements={achievements} />
 
       <RivalList rivals={rivals} />
-
-      {showPlaceholderProfile && (
-        <div className="flex items-center gap-3.5 rounded-[18px] border border-ludo-row-line bg-ludo-row p-4">
-          <span
-            className="flex size-10 flex-none items-center justify-center rounded-xl bg-ludo-accent-light/14
-                text-ludo-accent-light"
-          >
-            <Shirt aria-hidden />
-          </span>
-          <span className="flex flex-1 flex-col gap-0.5">
-            <span className="text-[15px] font-bold">{profileMessages.locker}</span>
-            <span className="text-[13px] text-ludo-on-page-muted">{profileMessages.lockerDetail(profile.cosmetics)}</span>
-          </span>
-        </div>
-      )}
     </>
   );
 };

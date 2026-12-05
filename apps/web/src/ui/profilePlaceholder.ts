@@ -1,12 +1,11 @@
-// PLACEHOLDER: the parts of a signed-in Player's Profile that don't exist yet, made up, to see how they look: their
-// Supporter badge, Profile frame and Locker. Their Player name, Title, Level, XP, stats, Achievements, Rivals and record
-// are real, and not here. Each part goes once it exists.
+// PLACEHOLDER: the part of a signed-in Player's Profile that doesn't exist yet, made up, to see how it looks: their
+// Supporter badge (#79). Everything else on it is real, and not here. This goes once the badge exists.
 
 /**
- * Whether a signed-in Player's Profile shows the made-up parts below. Set by hand: false leaves them out, as Players
- * should see it until they're real.
+ * Whether a signed-in Player's Profile shows the made-up part below. Set by hand: false leaves it out, as Players
+ * should see it until it's real.
  */
 export const showPlaceholderProfile = false;
 
-/** The made-up parts of every signed-in Player, as the Profile and their sheet show them, with what's in their Locker. */
-export const placeholderProfile = { supporter: true, cosmetics: 12 };
+/** The made-up part of every signed-in Player, as the Profile and their sheet show it. */
+export const placeholderProfile = { supporter: true };
