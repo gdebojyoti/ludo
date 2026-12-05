@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode, type RefObject } from "react";
-import { Check, Lock } from "lucide-react";
+import { Award, Ban, Check, Lock } from "lucide-react";
 import type { LockerSnapshot } from "@ludo/shared";
 import Avatar from "./Avatar";
 import Button from "./Button";
@@ -7,7 +7,6 @@ import Coin from "./Coin";
 import { closeOnScrimTap } from "./dialog";
 import { nameOf, ownedIn, toGetIn, wornIn, type ItemToGet, type LockerPart, type OwnedItem } from "./locker";
 import { lockerMessages } from "./messages";
-import PlayerTitle from "./PlayerTitle";
 import ProfileFrame, { framedAvatarLook } from "./ProfileFrame";
 import { seatView } from "./seatView";
 
@@ -22,43 +21,58 @@ interface Props {
   onWear: (id: string | null) => Promise<boolean>;
 }
 
+/** The edge of a tile, selected or not, and the padding that keeps every tile the same size whatever its edge. */
+const selectedEdge = "border-2 border-ludo-ink p-2";
+const ownedEdge = "border border-ludo-board-line p-[9px]";
+const lockedEdge = "border border-dashed border-ludo-line p-[9px]";
+
+/** The page's colour, lightened, behind what the Player doesn't have yet. */
+const toGetPreviewLook = "bg-[color-mix(in_srgb,var(--color-ludo-page)_90%,white)]";
+
 // A sheet of the Locker (#86), opened from a row of the Profile's "Customise your look": on phones, a sheet that slides
 // up from the bottom of the screen over a scrim, and on desktop, a card in the middle of the window, over the Profile's
-// dialog. A tap on the scrim, outside it, closes it, as does Escape. It lists what the Player has for the part, from the
-// default, with where each came from, and the first few of what they don't have yet, with what gets each. Tapping
-// something they have wears it. Tapping something for sale picks it, and offers to buy it, which isn't built yet (#87).
+// dialog. It lists what the Player has for the part, from the default, with where each came from, and the first few of
+// what they don't have yet, with what gets each.
+// It opens with what they wear selected. Tapping a tile selects it, and the call to action below says what can be done
+// with it: wear something they have, which closes the sheet, buy something for sale, which isn't built yet (#87), or,
+// disabled, what unlocks the rest. Closing the sheet any other way, by a tap on the scrim or Escape, drops the selection.
 export default function LockerSheet({ ref, part, playerName, locker, onWear }: Props) {
   const titleId = useId();
-  // The one for sale the Player tapped, by its id, and whether the last change failed.
-  const [picked, setPicked] = useState<string | null>(null);
+  // The tile the Player selected, by its id, null being the default; undefined until they do, which selects what they
+  // wear. And whether the last change failed.
+  const [picked, setPicked] = useState<{ id: string | null }>();
   const [failed, setFailed] = useState(false);
   const [wearingNow, setWearingNow] = useState(false);
   const worn = wornIn(part, locker);
+  const selected = picked ? picked.id : worn;
   const avatar = locker.equipped.avatar ?? null;
   const toGet = toGetIn(part, locker);
-  const pickedItem = toGet.find(({ id }) => id === picked);
+  const selectedToGet = toGet.find(({ id }) => id === selected);
 
-  const wear = async (id: string | null) => {
-    if (id === worn || wearingNow) return;
-    setPicked(null);
-    setWearingNow(true);
-    setFailed(!await onWear(id));
-    setWearingNow(false);
+  const select = (id: string | null) => {
+    setPicked({ id });
+    setFailed(false);
   };
 
-  // What it looks like, on the page's colour: an avatar, in the viewer's own colour, in or out of its frame, or a Title.
+  const wear = async (id: string | null) => {
+    setWearingNow(true);
+    const kept = await onWear(id);
+    setWearingNow(false);
+    if (kept) ref.current?.close();
+    else setFailed(true);
+  };
+
+  // What it looks like, on the page's colour: an avatar, in the viewer's own colour, or one in its frame. A Title's
+  // name is already under it, so it shows an award. No Title and no frame show a ban.
   const preview = (id: string | null) => {
+    const none = <Ban size={24} className="text-ludo-on-page-muted" aria-hidden />;
     switch (part) {
       case "title":
-        return id !== null && (
-          <PlayerTitle
-            title={nameOf(part, id) ?? ""}
-            className="line-clamp-2 px-1.5 text-center text-[10px] text-ludo-accent-light"
-          />
-        );
+        return id === null ? none : <Award size={24} className="text-ludo-accent-light" aria-hidden />;
       case "avatar":
         return <Avatar playerName={playerName} art={id} colours={seatView(0)} className="size-10 text-base" />;
       case "profileFrame":
+        if (id === null) return none;
         return (
           <span className="relative flex size-13 items-center justify-center">
             <Avatar
@@ -67,7 +81,7 @@ export default function LockerSheet({ ref, part, playerName, locker, onWear }: P
               colours={seatView(0)}
               className={`size-10 text-base ${framedAvatarLook(id)}`}
             />
-            {id !== null && <ProfileFrame cosmeticId={id} />}
+            <ProfileFrame cosmeticId={id} />
           </span>
         );
     }
@@ -75,18 +89,30 @@ export default function LockerSheet({ ref, part, playerName, locker, onWear }: P
 
   const name = (id: string | null) => (id === null ? lockerMessages.defaults[part] : nameOf(part, id) ?? "");
 
-  const tile = (id: string | null, under: ReactNode, look: string, previewLook = "bg-ludo-page") => (
-    <>
-      <span className={`flex h-15 items-center justify-center rounded-[10px] ${previewLook}`}>{preview(id)}</span>
-      <span className="text-[13px] leading-tight font-semibold wrap-anywhere">{name(id)}</span>
-      <span className={`flex min-h-[22px] items-center ${look}`}>{under}</span>
-    </>
-  );
+  /** A tile to select, with its preview, its name, and what's said under it. */
+  const tile = (id: string | null, under: ReactNode, edge: string, previewLook: string) => {
+    const isSelected = id === selected;
+    return (
+      <button
+        key={id ?? "default"}
+        type="button"
+        aria-pressed={isSelected}
+        disabled={wearingNow}
+        className={`flex min-w-0 cursor-pointer flex-col gap-[7px] rounded-[14px] bg-ludo-card-raised text-left ${
+          isSelected ? selectedEdge : edge
+        }`}
+        onClick={() => select(id)}
+      >
+        <span className={`flex h-15 items-center justify-center rounded-[10px] ${previewLook}`}>{preview(id)}</span>
+        <span className="text-[13px] leading-tight font-semibold wrap-anywhere">{name(id)}</span>
+        <span className="flex min-h-[22px] items-center">{under}</span>
+      </button>
+    );
+  };
 
   const ownedTile = ({ id, origin }: OwnedItem) => {
-    const isWorn = id === worn;
     const under = () => {
-      if (isWorn) {
+      if (id === worn) {
         return (
           <span
             className="inline-flex h-[22px] items-center gap-1 rounded-full bg-ludo-accent px-[9px] text-[11px] font-bold
@@ -110,73 +136,73 @@ export default function LockerSheet({ ref, part, playerName, locker, onWear }: P
           return null;
       }
     };
-    return (
-      <button
-        key={id ?? "default"}
-        type="button"
-        aria-pressed={isWorn}
-        disabled={wearingNow}
-        className={`flex min-w-0 cursor-pointer flex-col gap-[7px] rounded-[14px] bg-ludo-card-raised text-left ${
-          isWorn ? "border-2 border-ludo-accent-shade p-2" : "border border-ludo-board-line p-[9px]"
-        }`}
-        onClick={() => wear(id)}
-      >
-        {tile(id, under(), "text-[11px] text-ludo-ink-muted")}
-      </button>
-    );
+    return tile(id, <span className="text-[11px] text-ludo-ink-muted">{under()}</span>, ownedEdge, "bg-ludo-page");
   };
 
   const toGetTile = ({ id, unlock }: ItemToGet) => {
-    const lockedBy = (text: string) => (
-      <span className="inline-flex items-center gap-1 text-[11px] leading-[1.3] font-semibold text-ludo-ink-muted">
-        <Lock size={12} strokeWidth={2.4} className="flex-none" aria-hidden />
-        {text}
-      </span>
-    );
-    // A Level or an Achievement can't be bought, so it isn't picked.
-    if (unlock.type !== "price") {
-      return (
-        <div
-          key={id}
-          className="flex min-w-0 flex-col gap-[7px] rounded-[14px] border-[1.5px] border-dashed border-ludo-line
-            bg-ludo-card-raised p-[8.5px]"
-        >
-          {tile(
-            id,
-            lockedBy(
-              unlock.type === "level"
-                ? lockerMessages.level(unlock.level)
-                : lockerMessages.earnedBy(unlock.achievement),
-            ),
-            "",
-            "bg-[color-mix(in_srgb,var(--color-ludo-page)_90%,white)]",
-          )}
-        </div>
-      );
-    }
-    const isPicked = id === picked;
-    return (
-      <button
-        key={id}
-        type="button"
-        aria-pressed={isPicked}
-        className={`flex min-w-0 cursor-pointer flex-col gap-[7px] rounded-[14px] bg-ludo-card-raised text-left ${
-          isPicked ? "border-2 border-ludo-ink p-2" : "border border-ludo-board-line p-[9px]"
-        }`}
-        onClick={() => setPicked(isPicked ? null : id)}
-      >
-        {tile(
+    switch (unlock.type) {
+      case "price":
+        return tile(
           id,
           <span className="inline-flex items-center gap-1 text-xs font-bold">
             {lockerMessages.price(unlock.price)}
             <Coin size={13} />
             <span className="sr-only">{lockerMessages.coins}</span>
           </span>,
-          "",
-          "bg-[color-mix(in_srgb,var(--color-ludo-page)_90%,white)]",
-        )}
-      </button>
-    );
+          ownedEdge,
+          toGetPreviewLook,
+        );
+      case "level":
+      case "achievement":
+        return tile(
+          id,
+          <span className="inline-flex items-center gap-1 text-[11px] leading-[1.3] font-semibold text-ludo-ink-muted">
+            <Lock size={12} strokeWidth={2.4} className="flex-none" aria-hidden />
+            {unlock.type === "level" ? lockerMessages.level(unlock.level) : lockerMessages.earnedBy(unlock.achievement)}
+          </span>,
+          lockedEdge,
+          toGetPreviewLook,
+        );
+    }
+  };
+
+  // What can be done with what's selected.
+  const callToAction = () => {
+    const look = "mt-1 flex items-center justify-center gap-1.5";
+    switch (selectedToGet?.unlock.type) {
+      case "price":
+        // Buying isn't built yet (#87), so it does nothing.
+        return (
+          <Button variant="solid" className={look}>
+            {lockerMessages.buy(name(selectedToGet.id), selectedToGet.unlock.price)}
+            <Coin size={18} />
+            <span className="sr-only">{lockerMessages.coins}</span>
+          </Button>
+        );
+      case "level":
+        return (
+          <Button variant="solid" className={look} disabled>
+            <Lock size={18} strokeWidth={2.4} className="flex-none" aria-hidden />
+            {lockerMessages.reachLevel(selectedToGet.unlock.level)}
+          </Button>
+        );
+      case "achievement":
+        return (
+          <Button variant="solid" className={look} disabled>
+            <Lock size={18} strokeWidth={2.4} className="flex-none" aria-hidden />
+            {lockerMessages.earnedBy(selectedToGet.unlock.achievement)}
+          </Button>
+        );
+      case undefined:
+        if (selected === worn) {
+          return <Button variant="solid" className={look} disabled>{lockerMessages.equipped}</Button>;
+        }
+        return (
+          <Button variant="solid" className={look} disabled={wearingNow} onClick={() => wear(selected)}>
+            {selected === null ? lockerMessages.wearDefault[part] : lockerMessages.equip(name(selected))}
+          </Button>
+        );
+    }
   };
 
   const heading = (text: string) => (
@@ -192,7 +218,7 @@ export default function LockerSheet({ ref, part, playerName, locker, onWear }: P
       aria-labelledby={titleId}
       onClick={closeOnScrimTap}
       onClose={() => {
-        setPicked(null);
+        setPicked(undefined);
         setFailed(false);
       }}
     >
@@ -209,14 +235,7 @@ export default function LockerSheet({ ref, part, playerName, locker, onWear }: P
           </>
         )}
         {failed && <p className="m-0 text-sm text-ludo-ink-muted" role="alert">{lockerMessages.failed}</p>}
-        {/* Buying isn't built yet (#87), so it does nothing. */}
-        {pickedItem?.unlock.type === "price" && (
-          <Button variant="solid" className="mt-1 flex items-center justify-center gap-1.5">
-            {lockerMessages.buy(name(pickedItem.id), pickedItem.unlock.price)}
-            <Coin size={18} />
-            <span className="sr-only">{lockerMessages.coins}</span>
-          </Button>
-        )}
+        {callToAction()}
       </div>
     </dialog>
   );

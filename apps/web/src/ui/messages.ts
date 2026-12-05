@@ -204,8 +204,17 @@ export const lockerMessages = {
   earnedBy,
   price: (price: number) => price.toLocaleString("en"),
   coins: "coins",
-  // Followed by the Coin.
+  // The sheet's call to action, for what's selected. Followed by the Coin.
   buy: (name: string, price: number) => `Buy ${name} for ${price.toLocaleString("en")}`,
+  equip: (name: string) => `Equip ${name}`,
+  // For each part's default, saying what wearing it does.
+  wearDefault: {
+    title: "Remove title",
+    avatar: "Use your initial",
+    profileFrame: "Remove frame",
+  } satisfies Record<LockerPart, string>,
+  // Disabled, for something locked behind a Level. For an Achievement, it says what earns it.
+  reachLevel: (level: number) => `Reach Level ${level}`,
   failed: "That can't be changed right now. Try again in a moment.",
 };
 
