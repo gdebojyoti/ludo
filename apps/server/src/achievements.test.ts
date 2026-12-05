@@ -317,6 +317,9 @@ describe("Weekly Champion", () => {
     expect(await achievementsOf(luna.player)).toContain(champion);
     expect(await achievementsOf(ginny.player)).not.toContain(champion);
     const tab = await server.playerWithNoGame(luna.player);
+    // Held, but shown only once Luna picks it.
+    expect(await tab.ownProfile()).toMatchObject({ ok: true, profile: { title: null } });
+    expect(await tab.showTitle("weeklyChampion")).toEqual({ ok: true });
     expect(await tab.ownProfile()).toMatchObject({ ok: true, profile: { title: champion } });
   });
 
@@ -497,7 +500,10 @@ describe("an Achievement (ADR-0019)", () => {
 
     expect(await tab.ownProfile()).toMatchObject({
       ok: true,
-      profile: { achievements: ["Unstoppable", "Hat-trick", "First Win"], title: "Unstoppable" },
+      profile: { achievements: ["Unstoppable", "Hat-trick", "First Win"] },
+    });
+    expect(await tab.locker()).toMatchObject({
+      locker: { titles: [{ titleId: "unstoppable", achievementId: "unstoppable" }] },
     });
     expect((await fromAchievements(luna.accountId)).map(({ achievementId, at }) => [achievementId, at])).toEqual([
       ["firstWin", friday],

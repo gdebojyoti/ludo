@@ -165,10 +165,17 @@ export interface AccountStore {
   /** The ID of the Account with this Profile ref, or null if no Account has it. */
   findAccountByProfileRef: (profileRef: string) => Promise<string | null>;
   /**
-   * The Title the Account shows (ADR-0019): for now, the newest it holds that's still one of Ludo's Titles. Null if it
-   * holds none.
+   * The Title the Account shows (ADR-0019): the one its Player picked, while it still holds it and it's still one of
+   * Ludo's Titles. Null for none, as every Account shows until its Player picks one.
    */
   findShownTitle: (accountId: string) => Promise<TitleId | null>;
+  /** The Titles the Account holds, the first it got first, with those since dropped from the config among them. */
+  findHeldTitles: (accountId: string) => Promise<HeldTitle[]>;
+  /**
+   * Shows the Title on the Account's Profile, in place of any other, or with null shows none. False if the Account
+   * doesn't hold the Title, which changes nothing.
+   */
+  showTitle: (accountId: string, titleId: TitleId | null) => Promise<boolean>;
   /**
    * Gives the Account this Title, from Ludo's owner, unless Ludo has never seen the Account, it already holds the Title,
    * or the Title is `exclusive` and another Account holds it. Of two gives of one Title at the same moment, the second
@@ -201,8 +208,18 @@ export interface AccountStore {
 /** What giving a Title did: gave it, or why not. */
 export type GiveTitleResult = "given" | "notSeen" | "alreadyHeld" | "heldByAnother";
 
-/** A Title an Account holds, when it came, and the Achievement it's from; null if Ludo's owner gave it. */
-interface HeldTitle {
+/** A Title an Account holds. */
+export interface HeldTitle {
+  /** Its id in the config, or the one it had there before it was dropped. */
+  titleId: string;
+  /** The Achievement it's from; null if Ludo's owner gave it. */
+  achievementId: string | null;
+  /** When it came, as an ISO 8601 time. */
+  at: string;
+}
+
+/** A Title an Account holds, as the in-memory store keeps it. */
+interface TitleRow {
   accountId: string;
   titleId: TitleId;
   achievementId: AchievementId | null;
@@ -220,11 +237,16 @@ export const createMemoryAccountStore = (): MemoryAccountStore => {
   const seen = new Map<string, string>();
   const settings = new Map<string, Partial<Settings>>();
   const ledger: Array<LedgerEntry & { accountId: string }> = [];
-  let titles: HeldTitle[] = [];
+  let titles: TitleRow[] = [];
+  // The Title each Account shows, by Account ID. One that shows none is left out.
+  const shownTitles = new Map<string, TitleId>();
   const cosmetics: Array<OwnedCosmetic & { accountId: string }> = [];
   const equipped = new Map<string, EquippedCosmetics>();
 
   const entriesOf = (accountId: string) => ledger.filter((entry) => entry.accountId === accountId);
+  const holds = (accountId: string, titleId: string) => {
+    return titles.some((title) => title.accountId === accountId && title.titleId === titleId);
+  };
   const owns = (accountId: string, cosmeticId: string) => {
     return cosmetics.some((cosmetic) => cosmetic.accountId === accountId && cosmetic.cosmeticId === cosmeticId);
   };
@@ -319,12 +341,22 @@ export const createMemoryAccountStore = (): MemoryAccountStore => {
       return [...seen].find(([, ref]) => ref === profileRef)?.[0] ?? null;
     },
     findShownTitle: async (accountId) => {
-      // As Postgres orders them: the newest first, then by id, so two given at the same moment always come out in one
-      // order.
-      const held = titles
-        .filter((title) => title.accountId === accountId && isTitleId(title.titleId))
-        .sort((one, other) => other.at.getTime() - one.at.getTime() || compare(one.titleId, other.titleId));
-      return held[0]?.titleId ?? null;
+      const shown = shownTitles.get(accountId);
+      return shown !== undefined && isTitleId(shown) ? shown : null;
+    },
+    findHeldTitles: async (accountId) => {
+      return titles
+        .filter((title) => title.accountId === accountId)
+        // As Postgres orders them: the first first, then by id, so two given at the same moment always come out in one
+        // order.
+        .sort((one, other) => one.at.getTime() - other.at.getTime() || compare(one.titleId, other.titleId))
+        .map(({ titleId, achievementId, at }) => ({ titleId, achievementId, at: at.toISOString() }));
+    },
+    showTitle: async (accountId, titleId) => {
+      if (titleId !== null && !holds(accountId, titleId)) return false;
+      if (titleId === null) shownTitles.delete(accountId);
+      else shownTitles.set(accountId, titleId);
+      return true;
     },
     giveTitle: async (accountId, titleId, exclusive, at) => {
       if (!seen.has(accountId)) return "notSeen";
@@ -339,7 +371,10 @@ export const createMemoryAccountStore = (): MemoryAccountStore => {
       titles = titles.filter((title) => {
         return title.accountId !== accountId || title.titleId !== titleId || title.achievementId !== null;
       });
-      return titles.length < before;
+      const takenBack = titles.length < before;
+      // Taken off the Profile too, as Postgres's foreign key does.
+      if (takenBack && shownTitles.get(accountId) === titleId) shownTitles.delete(accountId);
+      return takenBack;
     },
     buyCosmetic: async (accountId, cosmeticId, price, at) => {
       if (owns(accountId, cosmeticId)) return { result: "alreadyOwned" };

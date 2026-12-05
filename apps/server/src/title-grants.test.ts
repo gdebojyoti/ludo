@@ -16,12 +16,15 @@ const storeWith = async (...accountIds: string[]) => {
 };
 
 describe("giving a Title from the command line (ADR-0019)", () => {
-  it("gives the Account the Title, which it then shows", async () => {
+  it("gives the Account the Title, which it holds, but doesn't show until its Player picks it", async () => {
     const luna = randomUUID();
     const accounts = await storeWith(luna);
 
     expect(await grantTitle(accounts, ["give", luna, "elPresidente"], now)).toMatchObject({ ok: true });
-    expect(await accounts.findShownTitle(luna)).toBe("elPresidente");
+    expect(await accounts.findHeldTitles(luna)).toEqual([
+      { titleId: "elPresidente", achievementId: null, at: now.toISOString() },
+    ]);
+    expect(await accounts.findShownTitle(luna)).toBeNull();
   });
 
   it("refuses an exclusive Title another Account holds, until it's taken back from them", async () => {
@@ -58,7 +61,7 @@ describe("giving a Title from the command line (ADR-0019)", () => {
       expect(outcome.ok).toBe(false);
       expect(outcome.message).toContain("Usage:");
     }
-    expect(await accounts.findShownTitle(luna)).toBeNull();
+    expect(await accounts.findHeldTitles(luna)).toEqual([]);
   });
 
   it("refuses a Title an Achievement gives", async () => {
@@ -69,7 +72,7 @@ describe("giving a Title from the command line (ADR-0019)", () => {
       ok: false,
       message: "Weekly Champion comes only from its Achievement, so it can't be given.",
     });
-    expect(await accounts.findShownTitle(luna)).toBeNull();
+    expect(await accounts.findHeldTitles(luna)).toEqual([]);
   });
 
   it("refuses to take back a Title the Account doesn't hold", async () => {

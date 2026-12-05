@@ -325,22 +325,25 @@ describe("an Account's Title (ADR-0019)", () => {
     return { player, accountId };
   };
 
-  it("is on its Profile, as anyone sees it and as its own: the newest it holds, or none", async () => {
+  it("is on its Profile, as anyone sees it and as its own: the one its Player picked, or none", async () => {
     const luna = await seenAccount("Luna Lovegood");
     const ginny = await seenAccount("Ginny Weasley");
     await server.giveTitle(luna.accountId, "elPresidente", new Date("2026-12-01T10:00:00.000Z"));
     await server.giveTitle(luna.accountId, "firstLady", new Date("2026-12-01T11:00:00.000Z"));
+    const lunaTab = await server.playerWithNoGame(luna.player);
 
-    expect(await (await server.playerWithNoGame(luna.player)).ownProfile())
-      .toMatchObject({ ok: true, profile: { title: "First Lady" } });
+    expect(await lunaTab.ownProfile()).toMatchObject({ ok: true, profile: { title: null } });
+    expect(await lunaTab.showTitle("elPresidente")).toEqual({ ok: true });
+    expect(await lunaTab.ownProfile()).toMatchObject({ ok: true, profile: { title: "El Presidente" } });
     const [, guestTab] = await inLobby([luna.player, server.createPlayer(), ginny.player]);
-    expect(await guestTab?.playerProfile({ player: 0 })).toMatchObject({ ok: true, profile: { title: "First Lady" } });
+    expect(await guestTab?.playerProfile({ player: 0 })).toMatchObject({ ok: true, profile: { title: "El Presidente" } });
     expect(await guestTab?.playerProfile({ player: 2 })).toMatchObject({ ok: true, profile: { title: null } });
   });
 
-  it("is on its Player in the Lobby and its Seat in play, from the connection after it's given", async () => {
+  it("is on its Player in the Lobby and its Seat in play, from the connection after it's picked", async () => {
     const luna = await seenAccount("Luna Lovegood");
     await server.giveTitle(luna.accountId, "elPresidente", new Date("2026-12-01T10:00:00.000Z"));
+    await (await server.playerWithNoGame(luna.player)).showTitle("elPresidente");
     const host = await server.playerWithNoGame(luna.player);
     const created = await host.createGame("Luna Lovegood");
     if (!created.ok || created.game.gameCode === null) throw new Error("The Game should be in the Lobby");

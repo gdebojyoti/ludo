@@ -1,7 +1,10 @@
 import type { CSSProperties } from "react";
+import AvatarArt, { hasAvatarArt } from "./AvatarArt";
 
 interface Props {
   playerName: string;
+  /** The Avatar the Player's Account has equipped, by its id in the economy config, drawn in place of the initial. */
+  art?: string | null;
   /** The Seat's colours, once the Player has one; the Lobby shows them in ivory. */
   colours?: { colour: string; textColour: string };
   /** A gold ring, marking whose Turn it is, or the viewer in the Lobby. */
@@ -18,6 +21,7 @@ const initial = (playerName: string) => [...playerName.trim()][0]?.toUpperCase()
 // Decorative: the Player name is always shown beside it.
 export default function Avatar({
   playerName,
+  art = null,
   colours,
   ringed = false,
   absent = false,
@@ -43,7 +47,7 @@ export default function Avatar({
       style={style}
       aria-hidden
     >
-      {initial(playerName)}
+      {art !== null && hasAvatarArt(art) ? <AvatarArt cosmeticId={art} /> : initial(playerName)}
     </span>
   );
 }

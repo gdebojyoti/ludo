@@ -15,7 +15,8 @@ An Account gets a Title in one of two ways only: by earning an Achievement that 
 ## Titles
 
 - **A Title isn't a Cosmetic.** It can't be bought, so the negative-balance threshold never switches one off.
-- **A Profile shows one Title,** the newest the Account holds, until Accounts can pick theirs, as they'll pick a Profile frame from those they own.
+- **A Profile shows one Title, or none: the one its Player picks** in the Locker from those the Account holds, as they pick a Profile frame from those they own. Nothing is ever picked for them, so an Account shows no Title until its Player picks one, and a Title earned or given later never takes the place of their pick. A given Title that's taken back is taken off the Profile too.
+- **Titles show on Profiles only,** the Player's own and the sheet others see, never on Player cards, where the Player name needs the room.
 - **An earned Title is never taken back.** A given Title can be.
 - **A given Title can be exclusive:** held by one Account at a time, and free to give to another once taken back. Others can be given to as many Accounts as the owner likes.
 - **The owner gives and takes back Titles with a script** run against the database, which refuses a Title that isn't defined, one an Achievement gives, and an exclusive one already held. Who holds a Title is kept only in the database, never in the repo, which is public.
@@ -29,6 +30,7 @@ An Account gets a Title in one of two ways only: by earning an Achievement that 
 - **Dating an Achievement granted late by the Game that met it:** rejected, for the day it was actually granted.
 - **Titles defined in the database, so a new one needs no deploy:** rejected, as new Titles are rare, and a config is reviewed and type-checked, so a reward can't name a Title that doesn't exist.
 - **An admin screen for giving Titles:** rejected for a script, as there are only a few to give.
+- **Showing the newest Title held,** as Ludo did before Titles could be picked: rejected, as each new Title would replace the Player's own pick, and nothing is equipped for a Player but by them.
 
 ## Consequences
 

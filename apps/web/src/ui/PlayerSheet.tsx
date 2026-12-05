@@ -7,6 +7,7 @@ import { BalanceContext } from "./balance";
 import { closeOnScrimTap } from "./dialog";
 import { commonMessages, playerSheetMessages, profileMessages } from "./messages";
 import PlayerTitle from "./PlayerTitle";
+import ProfileFrame from "./ProfileFrame";
 import { placeholderProfile, showPlaceholderProfile } from "./profilePlaceholder";
 import { usePlayerProfile } from "./profiles";
 import StatsByMode from "./StatsByMode";
@@ -30,9 +31,10 @@ interface Props {
 // The Player's Profile, as anyone in their Game sees it, opened by tapping their avatar, an entry on the Leaderboard
 // or a Rival: on phones, in a sheet that slides up from the bottom of the screen over a scrim, and on desktop, in a
 // card in the middle of the window. A tap on the scrim, outside it, closes it, as does Escape. For a Player signed in
-// to an Account, their Title, Level, stats, Achievements and the viewer's record against them, from the server as it
-// opens, and the parts that don't exist yet, made up, if the placeholder is switched on (profilePlaceholder.ts); for
-// a Guest or an AI Player, that they have none. The viewer's own Level comes from their XP, as everywhere else.
+// to an Account, their Title, Avatar, Profile frame, Level, stats, Achievements and the viewer's record against them,
+// from the server as it opens, and their Supporter badge, made up, if the placeholder is switched on
+// (profilePlaceholder.ts); for a Guest or an AI Player, that they have none. The viewer's own Level comes from their XP,
+// as everywhere else.
 export default function PlayerSheet({
   ref,
   player,
@@ -137,24 +139,12 @@ export default function PlayerSheet({
         {/* The sheet's handle, which a card on desktop doesn't have. */}
         <span className="h-1 w-10 self-center rounded-sm bg-ludo-board-line xl:hidden" aria-hidden />
         <div className="flex items-center gap-3.5">
-          {/* In ivory, as in the Lobby, not in a Seat's colour. Framed by a Cosmetic, here the placeholder's. */}
+          {/* In ivory, as in the Lobby, not in a Seat's colour. Framed by the Profile frame their Account has equipped. */}
           <span className="relative flex size-20 flex-none items-center justify-center">
-            {showPlaceholder && (
-              <svg className="absolute inset-0 size-full" viewBox="0 0 48 48" aria-hidden>
-                <circle
-                  cx="24"
-                  cy="24"
-                  r="22"
-                  fill="none"
-                  stroke="#8e97a3"
-                  strokeWidth="2.6"
-                  strokeLinecap="round"
-                  strokeDasharray="0.01 5.76"
-                />
-              </svg>
-            )}
+            {profile?.cosmetics.profileFrame && <ProfileFrame cosmeticId={profile.cosmetics.profileFrame} />}
             <Avatar
               playerName={playerName}
+              art={profile?.cosmetics.avatar}
               className="relative size-[62px] border-2 border-ludo-board-line bg-ludo-card-raised! text-[26px]
                 font-normal!"
             />

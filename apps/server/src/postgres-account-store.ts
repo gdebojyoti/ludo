@@ -1,5 +1,5 @@
 // The Account store in Postgres, in the `ludo` schema's `seen_accounts`, `account_settings`, `ledger`, `account_titles`,
-// `account_cosmetics` and `equipped_cosmetics` tables.
+// `shown_titles`, `account_cosmetics` and `equipped_cosmetics` tables.
 import {
   isTitleId,
   levelRewardsReached,
@@ -234,11 +234,35 @@ export const createPostgresAccountStore = (pool: pg.Pool): AccountStore => {
     },
     findShownTitle: async (accountId) => {
       const { rows } = await pool.query<{ title_id: string }>(
-        "SELECT title_id FROM account_titles WHERE account_id = $1 ORDER BY given_at DESC, title_id",
+        "SELECT title_id FROM shown_titles WHERE account_id = $1",
         [accountId],
       );
       // A Title dropped from the config stays in the table, but is no longer shown.
       return rows.map((row) => row.title_id).find(isTitleId) ?? null;
+    },
+    findHeldTitles: async (accountId) => {
+      const { rows } = await pool.query<{ title_id: string; achievement_id: string | null; given_at: Date }>(
+        `SELECT title_id, achievement_id, given_at FROM account_titles
+         WHERE account_id = $1 ORDER BY given_at, title_id COLLATE "C"`,
+        [accountId],
+      );
+      return rows.map(({ title_id: titleId, achievement_id: achievementId, given_at: at }) => {
+        return { titleId, achievementId, at: at.toISOString() };
+      });
+    },
+    showTitle: async (accountId, titleId) => {
+      if (titleId === null) {
+        await pool.query("DELETE FROM shown_titles WHERE account_id = $1", [accountId]);
+        return true;
+      }
+      // Adds no row if the Account doesn't hold the Title.
+      const { rowCount } = await pool.query(
+        `INSERT INTO shown_titles (account_id, title_id)
+         SELECT account_id, title_id FROM account_titles WHERE account_id = $1 AND title_id = $2
+         ON CONFLICT (account_id) DO UPDATE SET title_id = EXCLUDED.title_id`,
+        [accountId, titleId],
+      );
+      return rowCount === 1;
     },
     giveTitle: (accountId, titleId, exclusive, at) => inTransaction(pool, async (client) => {
       // A lock on the Title until the transaction ends, so of two gives of it at the same moment, the second sees the

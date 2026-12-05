@@ -4,6 +4,7 @@ import type { EquippedCosmetics, ShownCosmetics, Slot } from "./cosmetics.js";
 import type { PayoutReason, Prize } from "./economy.js";
 import type { GameMode, Seat, SeatToken, TokenPosition } from "./rules.js";
 import type { Settings } from "./settings.js";
+import type { TitleId } from "./titles.js";
 
 /**
  * The Account a browser is signed in to, as its own Player sees it. Never its Account ID, or anything else that
@@ -280,7 +281,7 @@ export interface RecordAgainst {
 export interface ProfileSnapshot {
   /** Its Player name, its Google name; null if that has nothing in it to show. */
   playerName: string | null;
-  /** The name of the Title it shows (ADR-0019): for now, the newest it holds. Null if it holds none. */
+  /** The name of the Title it shows (ADR-0019), which its Player picked. Null for none. */
   title: string | null;
   /** The Cosmetics it has equipped, but never its Theme. */
   cosmetics: ShownCosmetics;
@@ -306,7 +307,7 @@ export interface RivalSnapshot extends RecordAgainst {
  * Coins and XP, which come with `balance`.
  */
 export interface OwnProfileSnapshot {
-  /** The name of the Title it shows (ADR-0019): for now, the newest it holds. Null if it holds none. */
+  /** The name of the Title it shows (ADR-0019), which its Player picked. Null for none. */
   title: string | null;
   /** The Cosmetics it has equipped, as everyone sees them, so never its Theme. */
   cosmetics: ShownCosmetics;
@@ -347,11 +348,35 @@ export interface LeaderboardSnapshot {
   own: LeaderboardEntry | null;
 }
 
-/** The Cosmetics the viewer's own Account owns, and has equipped, each by its id in the economy config. */
+/** A Cosmetic in the viewer's Locker, by its id in the economy config. */
+export interface LockerCosmetic {
+  cosmeticId: string;
+  /** The Level that gave it; null for one bought. */
+  level: number | null;
+}
+
+/** A Title in the viewer's Locker, by its id in the Titles config. */
+export interface LockerTitle {
+  titleId: TitleId;
+  /**
+   * The Achievement that gave it, by its id in the Achievements config, or the one it had there before it was dropped;
+   * null for one Ludo's owner gave.
+   */
+  achievementId: string | null;
+}
+
+/**
+ * The Cosmetics the viewer's own Account owns, and has equipped, and the Titles it holds, and shows (ADR-0019). Any
+ * since dropped from their config are left out.
+ */
 export interface LockerSnapshot {
-  /** Those it owns, by Slot, the first it got first. */
-  owned: Record<Slot, string[]>;
+  /** The Cosmetics it owns, by Slot, the first it got first. */
+  owned: Record<Slot, LockerCosmetic[]>;
   equipped: EquippedCosmetics;
+  /** The Titles it holds, the first it got first. */
+  titles: LockerTitle[];
+  /** The Title it shows; null for none. */
+  shownTitle: TitleId | null;
 }
 
 /** The most Rivals an Account's own Profile lists. */
@@ -385,7 +410,8 @@ export type RejectionReason =
   | "notSignedIn"
   | "notYourTurn"
   /** Something went wrong on the server, not with the command. */
-  | "serverError";
+  | "serverError"
+  | "titleNotHeld";
 
 /** The server's answer to a command: success with its result, or a refusal with the reason. */
 export type Acknowledgement<Result extends object = object> =
@@ -481,6 +507,11 @@ export interface ClientToServerEvents {
    * for it.
    */
   equipCosmetic: (slot: Slot, cosmeticId: string | null, ack: (reply: Acknowledgement) => void) => void;
+  /**
+   * Shows the Title with this id on the Account's Profile (ADR-0019), in place of any other, or with null shows none.
+   * Refused if the browser isn't signed in, or the Account holds no such Title.
+   */
+  showTitle: (titleId: string | null, ack: (reply: Acknowledgement) => void) => void;
 }
 
 /** Events the server sends to the web app. */

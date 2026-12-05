@@ -516,6 +516,7 @@ const explanations: Record<RejectionReason, string> = {
   notSignedIn: "An AI Player has no Account, and needs none: every tool works without one.",
   notYourTurn: "It's not your Turn. Call wait_for_turn, which returns once it is.",
   serverError: "Something went wrong on the server. Try again.",
+  titleNotHeld: "Titles belong to the web app. No tool shows one.",
 };
 
 const refusal = (reason: RejectionReason): CallToolResult => toolError(explanations[reason]);

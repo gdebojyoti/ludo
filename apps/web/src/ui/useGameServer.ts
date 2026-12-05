@@ -228,6 +228,18 @@ export const useGameServer = (playerName: string) => {
       const reply = await socketRef.current?.timeout(profileTimeout).emitWithAck("leaderboard").catch(() => undefined);
       return reply?.ok ? reply.leaderboard : undefined;
     },
+    locker: async () => {
+      const reply = await socketRef.current?.timeout(profileTimeout).emitWithAck("locker").catch(() => undefined);
+      return reply?.ok ? reply.locker : undefined;
+    },
+    equipCosmetic: async (slot, cosmeticId) => {
+      const asking = socketRef.current?.timeout(profileTimeout).emitWithAck("equipCosmetic", slot, cosmeticId);
+      return (await asking?.catch(() => undefined))?.ok === true;
+    },
+    showTitle: async (titleId) => {
+      const asking = socketRef.current?.timeout(profileTimeout).emitWithAck("showTitle", titleId);
+      return (await asking?.catch(() => undefined))?.ok === true;
+    },
   }));
 
   // The server freed the Player when their Game ended, so going back to the start screen needs no command.
