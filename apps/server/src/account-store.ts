@@ -19,6 +19,9 @@ import {
 
 import { compare } from "./game-results.js";
 
+/** What of an Account's equipped Cosmetics shows beside its name in a list, such as on the Leaderboard. */
+export type Looks = Pick<EquippedCosmetics, "avatar" | "profileFrame">;
+
 /**
  * One change to an Account's Coins or XP, never edited once it's recorded, saying where it came from (ADR-0012). The
  * Coin balance is the sum of the Coins in them all.
@@ -196,8 +199,11 @@ export interface AccountStore {
   findOwnedCosmetics: (accountId: string) => Promise<OwnedCosmetic[]>;
   /** The Cosmetic the Account has equipped in each Slot, by its id. A Slot left at its default is left out. */
   findEquippedCosmetics: (accountId: string) => Promise<EquippedCosmetics>;
-  /** The Avatars the Accounts with these IDs have equipped, by Account ID. One with the default is left out. */
-  findAvatars: (accountIds: string[]) => Promise<Map<string, string>>;
+  /**
+   * The Avatar and Profile frame the Accounts with these IDs have equipped, by Account ID. One with the default in both is
+   * left out.
+   */
+  findLooks: (accountIds: string[]) => Promise<Map<string, Looks>>;
   /**
    * Equips the Cosmetic in the Slot, in place of any other, or with null goes back to the Slot's default, and returns all
    * the Account has equipped. Null if the Account doesn't own the Cosmetic, which changes nothing.
@@ -392,9 +398,10 @@ export const createMemoryAccountStore = (): MemoryAccountStore => {
         .sort((one, other) => compare(one.at, other.at) || compare(one.cosmeticId, other.cosmeticId));
     },
     findEquippedCosmetics: async (accountId) => ({ ...equipped.get(accountId) }),
-    findAvatars: async (accountIds) => {
-      return new Map([...equipped].flatMap(([accountId, { avatar }]) => {
-        return avatar !== undefined && accountIds.includes(accountId) ? [[accountId, avatar]] : [];
+    findLooks: async (accountIds) => {
+      return new Map([...equipped].flatMap(([accountId, { avatar, profileFrame }]): [string, Looks][] => {
+        if (!accountIds.includes(accountId) || (avatar === undefined && profileFrame === undefined)) return [];
+        return [[accountId, { ...(avatar && { avatar }), ...(profileFrame && { profileFrame }) }]];
       }));
     },
     equipCosmetic: async (accountId, slot, cosmeticId) => {

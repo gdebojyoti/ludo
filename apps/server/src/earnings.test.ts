@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { createMemoryAccountStore, type AccountStore } from "./account-store.js";
 import { devSettingsOff, type DevSettings } from "./dev-settings.js";
-import { startServer, type Connection, type Player, type TestServer } from "./testing.js";
+import { startServer, wearingNothing, type Connection, type Player, type TestServer } from "./testing.js";
 
 // Values of the tests' own, so tuning the real economy never breaks a test.
 // Bonuses are none, unless a test is about them, so the rest are paid by Standing alone.
@@ -641,7 +641,7 @@ describe("an Account's balance", () => {
 
     const tab = await luna.player.connect();
 
-    expect(await tab.nextAccount()).toEqual({ playerName: "Luna Lovegood", settings: {}, equippedTheme: null });
+    expect(await tab.nextAccount()).toEqual({ playerName: "Luna Lovegood", settings: {}, ...wearingNothing });
     expect(await tab.nextBalance()).toBeNull();
     expect(await tab.nextMessage()).toEqual({ event: "noActiveGame" });
     expect(logged).toHaveBeenCalledWith(

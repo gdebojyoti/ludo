@@ -598,17 +598,26 @@ describe.each([
       expect(await store().findEquippedCosmetics(ginny)).toEqual({});
     });
 
-    it("finds the Avatars any Accounts have equipped, leaving out those with none", async () => {
-      const [luna, ginny, cho] = [await seenAccount(), await seenAccount(), await seenAccount()];
+    it("finds the Avatars and Profile frames any Accounts have equipped, leaving out those with neither", async () => {
+      const [luna, ginny, cho, hermione] = [
+        await seenAccount(), await seenAccount(), await seenAccount(), await seenAccount(),
+      ];
       await buy(luna, "owl", 10);
+      await buy(luna, "vines", 10);
       await buy(ginny, "fox", 10);
       await buy(cho, "vines", 10);
+      await buy(hermione, "glitter", 10);
       await store().equipCosmetic(luna, "avatar", "owl");
+      await store().equipCosmetic(luna, "profileFrame", "vines");
       await store().equipCosmetic(ginny, "avatar", "fox");
       await store().equipCosmetic(cho, "profileFrame", "vines");
+      await store().equipCosmetic(hermione, "tokenFinish", "glitter");
 
-      expect(await store().findAvatars([luna, cho, randomUUID()])).toEqual(new Map([[luna, "owl"]]));
-      expect(await store().findAvatars([])).toEqual(new Map());
+      expect(await store().findLooks([luna, cho, hermione, randomUUID()])).toEqual(new Map([
+        [luna, { avatar: "owl", profileFrame: "vines" }],
+        [cho, { profileFrame: "vines" }],
+      ]));
+      expect(await store().findLooks([])).toEqual(new Map());
     });
 
     it("doesn't equip one the Account doesn't own, leaving what it had", async () => {

@@ -111,8 +111,24 @@ describe("the Leaderboard", () => {
 
     expect(top).toEqual([
       // 50 XP from the Sign-up bonus and 200 from Games: Level 2.
-      { place: 1, playerName: "Luna Lovegood", avatar: null, level: 2, xp: 200, profileRef: expect.any(String) },
-      { place: 2, playerName: "Ginny Weasley", avatar: null, level: 1, xp: 100, profileRef: expect.any(String) },
+      {
+        place: 1,
+        playerName: "Luna Lovegood",
+        avatar: null,
+        profileFrame: null,
+        level: 2,
+        xp: 200,
+        profileRef: expect.any(String),
+      },
+      {
+        place: 2,
+        playerName: "Ginny Weasley",
+        avatar: null,
+        profileFrame: null,
+        level: 1,
+        xp: 100,
+        profileRef: expect.any(String),
+      },
     ]);
     expect(own).toBeNull();
   });
@@ -153,12 +169,19 @@ describe("the Leaderboard", () => {
     const { top, own } = await leaderboardSeenBy(cho.player);
 
     expect(top.map(({ playerName }) => playerName)).toEqual(["Luna Lovegood", "Ginny Weasley"]);
-    expect(own)
-      .toEqual({ place: 3, playerName: "Cho Chang", avatar: null, level: 1, xp: 100, profileRef: expect.any(String) });
+    expect(own).toEqual({
+      place: 3,
+      playerName: "Cho Chang",
+      avatar: null,
+      profileFrame: null,
+      level: 1,
+      xp: 100,
+      profileRef: expect.any(String),
+    });
     expect((await leaderboardSeenBy(luna.player)).own).toMatchObject({ place: 1, playerName: "Luna Lovegood" });
   });
 
-  it("has the Avatar each Account has equipped, even if it hasn't connected since the server restarted", async () => {
+  it("has each Account's equipped Avatar and Profile frame, even if it hasn't connected since a restart", async () => {
     const accounts = createMemoryAccountStore();
     const restart = async (cosmetics = economy.cosmetics) => {
       await server.close();
@@ -180,12 +203,13 @@ describe("the Leaderboard", () => {
 
     const { top, own } = await leaderboardSeenBy(choAgain);
 
-    expect(top.map(({ avatar }) => avatar)).toEqual(["owl", null]);
-    expect(own).toMatchObject({ place: 3, avatar: "owl" });
+    expect(top.map(({ avatar, profileFrame }) => [avatar, profileFrame])).toEqual([["owl", null], [null, "vines"]]);
+    expect(own).toMatchObject({ place: 3, avatar: "owl", profileFrame: null });
 
-    // Once the owl is dropped from the catalogue.
+    // Once the owl and the vines are dropped from the catalogue.
     await restart({});
-    expect((await leaderboardSeenBy()).top.map(({ avatar }) => avatar)).toEqual([null, null]);
+    const dropped = (await leaderboardSeenBy()).top;
+    expect(dropped.map(({ avatar, profileFrame }) => [avatar, profileFrame])).toEqual([[null, null], [null, null]]);
   });
 
   it("has no own place for an Account with no XP from Games against humans this week", async () => {

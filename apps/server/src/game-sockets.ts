@@ -40,7 +40,14 @@ export const handleGameSockets = (
 ): PlayersNow => {
   /** The Account as its own Player sees it, with these settings. */
   const toAccountSnapshot = ({ accountId, playerName }: PlayerAccount, settings: Partial<Settings>): AccountSnapshot => {
-    return { playerName, settings, equippedTheme: cosmetics.themeOf(accountId) };
+    const { avatar, profileFrame } = cosmetics.shownBy(accountId);
+    return {
+      playerName,
+      settings,
+      equippedTheme: cosmetics.themeOf(accountId),
+      equippedAvatar: avatar ?? null,
+      equippedProfileFrame: profileFrame ?? null,
+    };
   };
 
   // The Account is changed and sent one at a time, so of two changes at the same moment, the Account sent last is the one
@@ -53,7 +60,10 @@ export const handleGameSockets = (
     io.to(accountRoom(account.accountId)).emit("account", toAccountSnapshot(account, settings));
   });
 
-  /** Sends the Account to every tab signed in to it, on every browser, once its Theme has changed. */
+  /**
+   * Sends the Account to every tab signed in to it, on every browser, once its Theme, Avatar or Profile frame has
+   * changed.
+   */
   const sendAccount = oneAtATime(async (account: PlayerAccount) => {
     const settings = await findSettings(account.accountId);
     io.to(accountRoom(account.accountId)).emit("account", toAccountSnapshot(account, settings));
@@ -213,8 +223,11 @@ export const handleGameSockets = (
       if (typeof cosmeticId !== "string" && cosmeticId !== null) return reply({ ok: false, reason: "cosmeticNotOwned" });
       const result = await cosmetics.equip(account.accountId, slot, cosmeticId);
       // A Theme is only ever sent to the Account's own tabs, and anything else is shown to everyone in a Game with it.
-      if (result.ok && slot === "theme") await sendAccount(account);
-      else if (result.ok) await gameService.withActiveGamesOfAccount(account.accountId, (game) => sendToPlayers(game));
+      // The Avatar and Profile frame are on the Account too, for its own Player's avatar outside a Game.
+      if (result.ok && slot !== "tokenFinish") await sendAccount(account);
+      if (result.ok && slot !== "theme") {
+        await gameService.withActiveGamesOfAccount(account.accountId, (game) => sendToPlayers(game));
+      }
       reply(result);
     });
 

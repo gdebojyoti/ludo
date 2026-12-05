@@ -12,7 +12,7 @@ import {
   type Slot,
 } from "@ludo/shared";
 
-import type { AccountStore } from "./account-store.js";
+import type { AccountStore, Looks } from "./account-store.js";
 import type { GameNotifier } from "./game-notifier.js";
 import { createQueue, type Clock } from "./game-service.js";
 
@@ -83,10 +83,13 @@ export const createCosmetics = (
     return shownOf(await accounts.findEquippedCosmetics(accountId));
   };
 
-  /** The Avatars the Accounts with these IDs have equipped, by Account ID, read from the store as `findShownBy` does. */
-  const findAvatars = async (accountIds: string[]): Promise<Map<string, string>> => {
-    const avatars = await accounts.findAvatars(accountIds);
-    return new Map([...avatars].filter(([, cosmeticId]) => findCosmetic(cosmeticId)));
+  /**
+   * The Avatar and Profile frame the Accounts with these IDs have equipped, by Account ID, read from the store as
+   * `findShownBy` does, without any since dropped from the catalogue.
+   */
+  const findLooks = async (accountIds: string[]): Promise<Map<string, Looks>> => {
+    const looks = await accounts.findLooks(accountIds);
+    return new Map([...looks].map(([accountId, equipped]) => [accountId, inCatalogue(equipped)]));
   };
 
   /** The Theme the Account has equipped, only for its own Player, or null for none. */
@@ -144,7 +147,7 @@ export const createCosmetics = (
     return { ok: true };
   });
 
-  return { load, grantLevelRewards, shownBy, findShownBy, findAvatars, themeOf, lockerOf, buy, equip, showTitle };
+  return { load, grantLevelRewards, shownBy, findShownBy, findLooks, themeOf, lockerOf, buy, equip, showTitle };
 };
 
 export type Cosmetics = ReturnType<typeof createCosmetics>;

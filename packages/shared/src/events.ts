@@ -27,6 +27,10 @@ export interface AccountSnapshot {
    * sent to the Account's own tabs.
    */
   equippedTheme: string | null;
+  /** The id of the Avatar the Account has equipped, for its own Player's avatar outside a Game; null for none. */
+  equippedAvatar: string | null;
+  /** The id of the Profile frame the Account has equipped, likewise; null for none. */
+  equippedProfileFrame: string | null;
 }
 
 /**
@@ -329,6 +333,8 @@ export interface LeaderboardEntry {
   playerName: string | null;
   /** The Avatar it has equipped, by its id in the economy config; null for the default. */
   avatar: string | null;
+  /** The Profile frame it has equipped, by its id in the economy config; null for none. */
+  profileFrame: string | null;
   /** Its Level, from all the XP it has. */
   level: number;
   /** The XP it has earned this week, in Games with at least one other human Player. */

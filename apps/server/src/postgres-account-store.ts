@@ -19,6 +19,7 @@ import {
   type AccountStore,
   type LeaderboardPlace,
   type LedgerEntry,
+  type Looks,
   type OwnedCosmetic,
 } from "./account-store.js";
 
@@ -323,13 +324,18 @@ export const createPostgresAccountStore = (pool: pg.Pool): AccountStore => {
       });
     },
     findEquippedCosmetics: (accountId) => equippedBy(pool, accountId),
-    findAvatars: async (accountIds) => {
+    findLooks: async (accountIds) => {
       if (accountIds.length === 0) return new Map();
-      const { rows } = await pool.query<{ account_id: string; cosmetic_id: string }>(
-        "SELECT account_id, cosmetic_id FROM equipped_cosmetics WHERE account_id = ANY($1::uuid[]) AND slot = 'avatar'",
+      const { rows } = await pool.query<{ account_id: string; slot: "avatar" | "profileFrame"; cosmetic_id: string }>(
+        `SELECT account_id, slot, cosmetic_id FROM equipped_cosmetics
+         WHERE account_id = ANY($1::uuid[]) AND slot IN ('avatar', 'profileFrame')`,
         [accountIds],
       );
-      return new Map(rows.map((row) => [row.account_id, row.cosmetic_id]));
+      const looks = new Map<string, Looks>();
+      for (const { account_id: accountId, slot, cosmetic_id: cosmeticId } of rows) {
+        looks.set(accountId, { ...looks.get(accountId), [slot]: cosmeticId });
+      }
+      return looks;
     },
     equipCosmetic: (accountId, slot, cosmeticId) => inTransaction(pool, async (client) => {
       if (cosmeticId === null) {
