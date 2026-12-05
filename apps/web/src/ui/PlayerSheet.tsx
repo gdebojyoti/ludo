@@ -5,7 +5,7 @@ import AchievementList from "./AchievementList";
 import Avatar from "./Avatar";
 import { BalanceContext } from "./balance";
 import { closeOnScrimTap } from "./dialog";
-import { playerSheetMessages, profileMessages } from "./messages";
+import { commonMessages, playerSheetMessages, profileMessages } from "./messages";
 import PlayerTitle from "./PlayerTitle";
 import { placeholderProfile, showPlaceholderProfile } from "./profilePlaceholder";
 import { usePlayerProfile } from "./profiles";
@@ -15,24 +15,33 @@ import SupporterBadge from "./SupporterBadge";
 interface Props {
   /** For the avatar that opens it to call showModal() on. */
   ref: RefObject<HTMLDialogElement | null>;
-  /** Which Player in the Game it is, or which Account on the Leaderboard. */
+  /** Which Player in the Game it is, or which Account on the Leaderboard or among the viewer's Rivals. */
   player: ProfileOf;
   /** How many times it has been opened: each time, it asks the server for their Profile again. */
   opened: number;
   playerName: string;
   signedIn: boolean;
+  /** Whether it's an AI Player, who has no Profile, and can't get one by signing in as a Guest can. */
+  aiPlayer?: boolean;
   /** Whether it's the viewer's own, which has no record against themselves. */
   isOwn: boolean;
 }
 
-// The Player's Profile, as anyone in their Game sees it, in a sheet that slides up from the bottom of the screen over a
-// scrim, opened by tapping their avatar, on phones only, or an entry on the Leaderboard, where on desktop it's a card in
-// the middle of the window instead. A tap on the scrim, above it, closes it, as does Escape. For a
-// Player signed in to an Account, their Title, Level, stats, Achievements and the viewer's record against them, from the
-// server as it opens, and the parts that don't exist yet, made up, if the placeholder is switched on
-// (profilePlaceholder.ts); for a Guest, that they have none. The viewer's own Level comes from their XP, as everywhere
-// else.
-export default function PlayerSheet({ ref, player, opened, playerName, signedIn, isOwn }: Props) {
+// The Player's Profile, as anyone in their Game sees it, opened by tapping their avatar, an entry on the Leaderboard
+// or a Rival: on phones, in a sheet that slides up from the bottom of the screen over a scrim, and on desktop, in a
+// card in the middle of the window. A tap on the scrim, outside it, closes it, as does Escape. For a Player signed in
+// to an Account, their Title, Level, stats, Achievements and the viewer's record against them, from the server as it
+// opens, and the parts that don't exist yet, made up, if the placeholder is switched on (profilePlaceholder.ts); for
+// a Guest or an AI Player, that they have none. The viewer's own Level comes from their XP, as everywhere else.
+export default function PlayerSheet({
+  ref,
+  player,
+  opened,
+  playerName,
+  signedIn,
+  aiPlayer = false,
+  isOwn,
+}: Props) {
   const nameId = useId();
   const fetched = usePlayerProfile(signedIn ? player : undefined, opened);
   const profile = fetched.state === "loaded" ? fetched.value : undefined;
@@ -41,7 +50,13 @@ export default function PlayerSheet({ ref, player, opened, playerName, signedIn,
   const level = isOwn ? balance && levelOf(balance.xp, economyConfig).level : profile?.level;
 
   const about = () => {
-    if (!signedIn) return <span className="text-[13px] text-ludo-ink-muted">{profileMessages.guest}</span>;
+    if (!signedIn) {
+      return (
+        <span className="text-[13px] text-ludo-ink-muted">
+          {aiPlayer ? commonMessages.aiPlayer : profileMessages.guest}
+        </span>
+      );
+    }
     return (
       <>
         {profile?.title && <PlayerTitle title={profile.title} className="text-xs text-ludo-ink-muted" />}
@@ -58,6 +73,9 @@ export default function PlayerSheet({ ref, player, opened, playerName, signedIn,
   };
 
   const details = () => {
+    if (aiPlayer) {
+      return <p className="m-0 text-sm leading-normal text-ludo-ink-muted">{playerSheetMessages.aiPlayerNoProfile}</p>;
+    }
     if (!signedIn) {
       return isOwn
         ? (

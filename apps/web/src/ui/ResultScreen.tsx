@@ -48,7 +48,7 @@ export default function ResultScreen({ mode, board, earnings, payout, onBackToSt
   const about = (seat: SnapshotSeat, index: Seat) => {
     const kind = () => {
       if (seat.left) return boardMessages.left;
-      if (seat.aiPlayer) return resultMessages.aiPlayer;
+      if (seat.aiPlayer) return commonMessages.aiPlayer;
       return seat.signedIn ? "" : resultMessages.guest;
     };
     return [index === viewer ? commonMessages.you : "", kind()].filter(Boolean).join(" · ");
@@ -93,6 +93,7 @@ export default function ResultScreen({ mode, board, earnings, payout, onBackToSt
             ringed
             className="size-14 border-[3px]! border-ludo-card-raised! text-2xl font-normal!"
             signedIn={board.seats[winner]?.signedIn ?? false}
+            aiPlayer={board.seats[winner]?.aiPlayer ?? false}
             isOwn={winner === viewer}
           />
           <div className="flex min-w-0 flex-col gap-1">
@@ -113,7 +114,7 @@ export default function ResultScreen({ mode, board, earnings, payout, onBackToSt
           </h2>
           <ol className="m-0 flex list-none flex-col gap-2 p-0">
             {standings.map((seat) => {
-              const { playerName, standing, signedIn, earnings: seatEarnings, index } = seat;
+              const { playerName, standing, signedIn, aiPlayer, earnings: seatEarnings, index } = seat;
               const isViewer = index === viewer;
               const line = about(seat, index);
               // Each Account's Coins and XP, once paid. Nothing while they're worked out, or if they couldn't be.
@@ -143,6 +144,7 @@ export default function ResultScreen({ mode, board, earnings, payout, onBackToSt
                     playerName={playerName ?? ""}
                     colours={colours(index)}
                     signedIn={signedIn}
+                    aiPlayer={aiPlayer}
                     isOwn={isViewer}
                   />
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">

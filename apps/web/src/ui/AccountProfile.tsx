@@ -7,6 +7,7 @@ import { profileMessages } from "./messages";
 import PlayerTitle from "./PlayerTitle";
 import { placeholderProfile, showPlaceholderProfile } from "./profilePlaceholder";
 import { useOwnProfile } from "./profiles";
+import RivalList from "./RivalList";
 import { seatView } from "./seatView";
 import SignOut from "./SignOut";
 import StatsByMode from "./StatsByMode";
@@ -110,31 +111,7 @@ const sections = ({ stats, achievements, rivals }: OwnProfileSnapshot) => {
 
       <AchievementList achievements={achievements} />
 
-      <section className="flex flex-col gap-2">
-        <h2 className="m-0 text-xs font-bold tracking-[0.12em] text-ludo-on-page-muted uppercase">
-          {profileMessages.rivalsHeading}
-        </h2>
-        {rivals.length === 0
-          ? <p className="m-0 text-sm leading-normal text-ludo-on-page-muted">{profileMessages.noRivals}</p>
-          : (
-              <ul className="m-0 list-none rounded-[18px] border border-ludo-row-line bg-ludo-row px-4 py-1">
-                {/* Two Rivals can share a Player name, so they're told apart by their place. */}
-                {rivals.map(({ playerName: rivalName, wins, losses }, index) => {
-                  const shownName = rivalName ?? profileMessages.unnamedPlayer;
-                  return (
-                    <li key={index} className="flex items-center gap-3 border-ludo-on-page/12 py-2.5 not-first:border-t">
-                      {/* In ivory, as in the Lobby, as a Rival has no Seat of their own here. */}
-                      <Avatar playerName={shownName} className="size-9 text-[15px] font-normal!" />
-                      <span className="min-w-0 flex-1 text-[15px] font-semibold wrap-anywhere">{shownName}</span>
-                      <span className="flex-none text-[13px] text-ludo-on-page-muted">
-                        {profileMessages.record(wins, losses)}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-      </section>
+      <RivalList rivals={rivals} />
 
       {showPlaceholderProfile && (
         <div className="flex items-center gap-3.5 rounded-[18px] border border-ludo-row-line bg-ludo-row p-4">

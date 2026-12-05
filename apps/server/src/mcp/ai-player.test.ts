@@ -303,6 +303,19 @@ describe("an AI Player joining a Game", () => {
       .toBe("Still waiting for the Host to start the Game: call wait_for_turn again.");
   });
 
+  it("is shown in the Lobby as an AI Player, unlike the Host in the browser", async () => {
+    const { host, gameCode } = await server.hostInLobby();
+    const ai = await server.connectAi();
+    await ai.joinGame(gameCode, { playerName: "Claude" });
+
+    const { players } = await gameWhere(host, (game) => game.players.length === 2);
+
+    expect(players).toMatchObject([
+      { playerName: "Luna Lovegood", aiPlayer: false },
+      { playerName: "Claude", aiPlayer: true },
+    ]);
+  });
+
   it("is told once the Host starts the Game, even when it's not the AI's Turn", async () => {
     // The Host goes first.
     await scriptRolls(6);

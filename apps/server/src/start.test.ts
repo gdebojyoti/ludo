@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { startServer, type TestServer } from "./testing.js";
+import { shownGuest, startServer, type TestServer } from "./testing.js";
 
 let server: TestServer;
 
@@ -41,8 +41,8 @@ describe("the Host starting the Game", () => {
 
     expect(reply).toEqual({ ok: true });
     const players = [
-      { playerName: "Luna Lovegood", isHost: true, away: false, signedIn: false, title: null, cosmetics: {} },
-      { playerName: "Ginny Weasley", isHost: false, away: false, signedIn: false, title: null, cosmetics: {} },
+      { playerName: "Luna Lovegood", isHost: true, ...shownGuest },
+      { playerName: "Ginny Weasley", isHost: false, ...shownGuest },
     ];
     const seats = [
       { ...seatInPlay, playerName: "Luna Lovegood", tokens: inYard },

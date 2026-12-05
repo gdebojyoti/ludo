@@ -1,4 +1,3 @@
-import { useEffect, useRef, useState } from "react";
 import type { LeaderboardEntry } from "@ludo/shared";
 import LeaderboardRow from "./LeaderboardRow";
 import { leaderboardMessages, profileMessages } from "./messages";
@@ -7,6 +6,7 @@ import { useLeaderboard } from "./profiles";
 import ResetCountdown from "./ResetCountdown";
 import SignIn from "./SignIn";
 import SnowCap from "./SnowCap";
+import { useProfileSheet } from "./useProfileSheet";
 
 interface Props {
   /** Whether the Player is signed in to an Account; undefined until the server says. */
@@ -29,20 +29,7 @@ export default function Leaderboard({ signedIn, opened, stuckAt }: Props) {
   const own = leaderboard?.own ?? null;
   const ownInTop = own !== null && leaderboard?.top.some((entry) => entry.profileRef === own.profileRef);
 
-  // The entry whose Profile is open, and how many times one has been opened, so it's asked for again each time.
-  const sheetRef = useRef<HTMLDialogElement>(null);
-  const [chosen, setChosen] = useState<LeaderboardEntry>();
-  const [sheetOpened, setSheetOpened] = useState(0);
-
-  // Once the sheet has the entry, it's opened.
-  useEffect(() => {
-    if (sheetOpened > 0) sheetRef.current?.showModal();
-  }, [sheetOpened]);
-
-  const openProfile = (entry: LeaderboardEntry) => {
-    setChosen(entry);
-    setSheetOpened((times) => times + 1);
-  };
+  const { sheetRef, chosen, opened: sheetOpened, openProfile } = useProfileSheet<LeaderboardEntry>();
 
   const row = (entry: LeaderboardEntry) => (
     <LeaderboardRow

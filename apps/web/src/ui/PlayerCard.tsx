@@ -58,6 +58,7 @@ export default function PlayerCard({ seat, seatNumber, seatsFromViewer, mirrored
         ringed={isTurn}
         absent={away || left}
         signedIn={seat.signedIn}
+        aiPlayer={seat.aiPlayer}
         isOwn={seatsFromViewer === 0}
       />
       {/* A Title takes a line of its own, so the Player name keeps to one, and the card its height. */}
