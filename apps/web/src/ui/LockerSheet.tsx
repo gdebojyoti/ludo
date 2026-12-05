@@ -2,13 +2,12 @@ import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } fr
 import { Award, Ban, Check, Lock } from "lucide-react";
 import type { LockerSnapshot } from "@ludo/shared";
 import Avatar from "./Avatar";
+import FramedAvatar from "./FramedAvatar";
 import Button from "./Button";
 import Coin from "./Coin";
 import { closeOnScrimTap } from "./dialog";
 import { nameOf, ownedIn, toGetIn, wornIn, type ItemToGet, type LockerPart, type OwnedItem } from "./locker";
 import { lockerMessages } from "./messages";
-import ProfileFrame, { framedAvatarLook } from "./ProfileFrame";
-import { seatView } from "./seatView";
 
 interface Props {
   /** For the row that opens it to call showModal() on. */
@@ -82,7 +81,7 @@ export default function LockerSheet({ ref, part, playerName, locker, onWear }: P
     else setFailed(true);
   };
 
-  // What it looks like, on the page's colour: an avatar, in the viewer's own colour, or one in its frame. A Title's
+  // What it looks like, on the page's colour: an avatar, in its base colour, or one in its frame. A Title's
   // name is already under it, so it shows an award. No Title and no frame show a ban.
   const preview = (id: string | null) => {
     const none = <Ban size={24} className="text-ludo-on-page-muted" aria-hidden />;
@@ -90,18 +89,12 @@ export default function LockerSheet({ ref, part, playerName, locker, onWear }: P
       case "title":
         return id === null ? none : <Award size={24} className="text-ludo-accent-light" aria-hidden />;
       case "avatar":
-        return <Avatar playerName={playerName} art={id} colours={seatView(0)} className="size-10 text-base" />;
+        return <Avatar playerName={playerName} art={id} className="size-10 text-base" />;
       case "profileFrame":
         if (id === null) return none;
         return (
-          <span className="relative flex size-13 items-center justify-center">
-            <Avatar
-              playerName={playerName}
-              art={avatar}
-              colours={seatView(0)}
-              className={`size-10 text-base ${framedAvatarLook(id)}`}
-            />
-            <ProfileFrame cosmeticId={id} />
+          <span className="flex size-13 items-center justify-center">
+            <FramedAvatar playerName={playerName} avatar={avatar} profileFrame={id} className="size-10 text-base" />
           </span>
         );
     }

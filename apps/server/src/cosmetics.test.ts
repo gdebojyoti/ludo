@@ -345,6 +345,26 @@ describe("what the snapshot shows of Cosmetics", () => {
   });
 });
 
+describe("an Account's Avatar and Profile frame", () => {
+  it("are sent to every tab signed in to it, and as each connects, as they're equipped", async () => {
+    const { player, tab } = await signedIn();
+    const otherTab = await player.connect();
+    await otherTab.nextAccount();
+    await tab.buyCosmetic("owl");
+    await tab.buyCosmetic("vines");
+
+    await tab.equipCosmetic("avatar", "owl");
+    expect(await otherTab.nextAccount()).toMatchObject({ equippedAvatar: "owl", equippedProfileFrame: null });
+    await tab.equipCosmetic("profileFrame", "vines");
+    expect(await otherTab.nextAccount()).toMatchObject({ equippedAvatar: "owl", equippedProfileFrame: "vines" });
+    await tab.equipCosmetic("avatar", null);
+    expect(await otherTab.nextAccount()).toMatchObject({ equippedAvatar: null, equippedProfileFrame: "vines" });
+
+    expect(await (await player.connect()).nextAccount())
+      .toMatchObject({ equippedAvatar: null, equippedProfileFrame: "vines" });
+  });
+});
+
 describe("an Account's Theme", () => {
   it("is sent to every tab signed in to it, and as each connects, with its settings", async () => {
     const { player, tab } = await signedIn();
@@ -354,7 +374,13 @@ describe("an Account's Theme", () => {
 
     await tab.equipCosmetic("theme", "midnight");
 
-    const account = { playerName: "Luna Lovegood", settings: { autoplay: true }, equippedTheme: "midnight" };
+    const account = {
+      playerName: "Luna Lovegood",
+      settings: { autoplay: true },
+      equippedTheme: "midnight",
+      equippedAvatar: null,
+      equippedProfileFrame: null,
+    };
     expect(await tab.nextAccount()).toEqual(account);
     expect(await (await player.connect()).nextAccount()).toEqual(account);
     await tab.changeSettings({ diceOnLeft: true });

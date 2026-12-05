@@ -3,7 +3,6 @@ import { Podium, Shirt, Smartphone, Users } from "lucide-react";
 import Avatar from "./Avatar";
 import Coin from "./Coin";
 import { profileMessages, tabMessages } from "./messages";
-import { seatView } from "./seatView";
 import SignIn from "./SignIn";
 import SnowCap from "./SnowCap";
 import TabScreen from "./TabScreen";
@@ -28,10 +27,9 @@ export default function GuestProfile({ playerName, onBack }: Props) {
     <TabScreen title={tabMessages.tabs.profile} onBack={onBack}>
       <div className="flex flex-col gap-[22px]">
         <div className="flex items-center gap-3.5">
-          {/* In the viewer's own colour, as their Seat is on every Board they see. */}
+          {/* An initial, as a Guest has no Cosmetics. */}
           <Avatar
             playerName={playerName}
-            colours={seatView(0)}
             className="size-14 border-[3px]! border-ludo-card-raised! text-2xl font-normal!"
           />
           <div className="flex min-w-0 flex-col gap-[3px]">

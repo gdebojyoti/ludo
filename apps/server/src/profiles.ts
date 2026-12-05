@@ -91,12 +91,13 @@ export const createProfiles = (
     const since = weekStartedAt(now(), economy.weeklyReset);
     const { top, own } = await accounts.findLeaderboard(since, economy.leaderboardSize, viewerAccountId);
     const accountIds = [...top, ...(own ? [own] : [])].map(({ accountId }) => accountId);
-    const [names, avatars] = await Promise.all([findAccountNames(accountIds), cosmetics.findAvatars(accountIds)]);
+    const [names, looks] = await Promise.all([findAccountNames(accountIds), cosmetics.findLooks(accountIds)]);
     const entry = ({ accountId, profileRef, place, weekXp, xp }: LeaderboardPlace): LeaderboardEntry => {
       return {
         place,
         playerName: playerNameOf(accountId, names),
-        avatar: avatars.get(accountId) ?? null,
+        avatar: looks.get(accountId)?.avatar ?? null,
+        profileFrame: looks.get(accountId)?.profileFrame ?? null,
         level: levelOf(xp, economy).level,
         xp: weekXp,
         profileRef,

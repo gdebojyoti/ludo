@@ -2,12 +2,11 @@ import { use, useId, type RefObject } from "react";
 import { Swords } from "lucide-react";
 import { economyConfig, levelOf, type ProfileOf } from "@ludo/shared";
 import AchievementList from "./AchievementList";
-import Avatar from "./Avatar";
+import FramedAvatar from "./FramedAvatar";
 import { BalanceContext } from "./balance";
 import { closeOnScrimTap } from "./dialog";
 import { commonMessages, playerSheetMessages, profileMessages } from "./messages";
 import PlayerTitle from "./PlayerTitle";
-import ProfileFrame, { framedAvatarLook } from "./ProfileFrame";
 import { placeholderProfile, showPlaceholderProfile } from "./profilePlaceholder";
 import { usePlayerProfile } from "./profiles";
 import StatsByMode from "./StatsByMode";
@@ -139,16 +138,14 @@ export default function PlayerSheet({
         {/* The sheet's handle, which a card on desktop doesn't have. */}
         <span className="h-1 w-10 self-center rounded-sm bg-ludo-board-line xl:hidden" aria-hidden />
         <div className="flex items-center gap-3.5">
-          {/* In ivory, as in the Lobby, not in a Seat's colour. Framed by the Profile frame their Account has equipped. */}
-          <span className="relative flex size-20 flex-none items-center justify-center">
-            <Avatar
+          {/* Their whole avatar, edged in the card's line, in the Profile frame their Account has equipped. */}
+          <span className="flex size-20 flex-none items-center justify-center">
+            <FramedAvatar
               playerName={playerName}
-              art={profile?.cosmetics.avatar}
-              className={`relative size-[62px] border-2 border-ludo-board-line bg-ludo-card-raised! text-[26px]
-                font-normal! ${framedAvatarLook(profile?.cosmetics.profileFrame)}`}
+              avatar={profile?.cosmetics.avatar}
+              profileFrame={profile?.cosmetics.profileFrame}
+              className="size-[62px] border-ludo-board-line! text-[26px] font-normal!"
             />
-            {/* Laid over the avatar's edges. */}
-            {profile?.cosmetics.profileFrame && <ProfileFrame cosmeticId={profile.cosmetics.profileFrame} />}
           </span>
           <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
             <h2

@@ -15,6 +15,8 @@ import EarningsCard from "./EarningsCard";
 import GuestOffer from "./GuestOffer";
 import Header from "./Header";
 import { boardMessages, commonMessages, resultMessages } from "./messages";
+import PlaceDisc from "./PlaceDisc";
+import { seatBarStyle } from "./seatView";
 import PlayerAvatar from "./PlayerAvatar";
 import XpIcon from "./XpIcon";
 
@@ -86,11 +88,11 @@ export default function ResultScreen({ mode, board, earnings, payout, onBackToSt
             text-ludo-ink"
           style={{ borderTopColor: colours(winner).colour }}
         >
+          {/* Their Seat's colour is the card's top edge. */}
           <PlayerAvatar
             player={{ seat: winner }}
+            cosmetics={board.seats[winner]?.cosmetics ?? {}}
             playerName={winnerName}
-            colours={colours(winner)}
-            ringed
             className="size-14 border-[3px]! border-ludo-card-raised! text-2xl font-normal!"
             signedIn={board.seats[winner]?.signedIn ?? false}
             aiPlayer={board.seats[winner]?.aiPlayer ?? false}
@@ -122,27 +124,27 @@ export default function ResultScreen({ mode, board, earnings, payout, onBackToSt
                 ? seatEarnings
                 : null;
               // The viewer's own row stands out, outlined in ivory and named in gold, as in the Lobby. Its edge is
-              // thicker, so it has less padding, to stay the same size.
+              // thicker, so it has less padding, to stay the same size. Every row has its Seat's colour as a bar down
+              // its left edge, inside its border and following its corners, drawn as a shadow so it takes no space.
               return (
                 <li
                   key={index}
-                  className={`flex items-center gap-2.5 rounded-[14px] ${
+                  className={`flex items-center gap-2.5 rounded-[14px] shadow-[inset_5px_0_0_var(--ludo-seat-bar)] ${
                     isViewer
                       ? "border-[1.5px] border-ludo-on-page bg-ludo-on-page/13 px-[11.5px] py-[9.5px]"
                       : "border border-ludo-row-line bg-ludo-row px-3 py-2.5"
                   }`}
+                  style={seatBarStyle(colours(index).colour)}
                 >
-                  <span
-                    className={`w-[34px] flex-none font-ludo-display text-[17px] ${
-                      standing === 1 ? "text-ludo-accent-light" : ""
-                    }`}
-                  >
-                    {standing !== null && resultMessages.standing(standing)}
-                  </span>
+                  {/* As on the Leaderboard. Read out as the ordinal, "1st". */}
+                  <PlaceDisc
+                    place={standing}
+                    label={standing === null ? undefined : resultMessages.standing(standing)}
+                  />
                   <PlayerAvatar
                     player={{ seat: index }}
+                    cosmetics={seat.cosmetics}
                     playerName={playerName ?? ""}
-                    colours={colours(index)}
                     signedIn={signedIn}
                     aiPlayer={aiPlayer}
                     isOwn={isViewer}
@@ -154,6 +156,7 @@ export default function ResultScreen({ mode, board, earnings, payout, onBackToSt
                       }`}
                     >
                       {playerName}
+                      <span className="sr-only">{resultMessages.seatColour(colours(index).colourName)}</span>
                     </span>
                     {line && (
                       <span

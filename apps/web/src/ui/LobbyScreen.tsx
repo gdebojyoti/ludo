@@ -195,6 +195,7 @@ export default function LobbyScreen({ game, playerName, disabled, notice, error,
             >
               <PlayerAvatar
                 player={{ player: index }}
+                cosmetics={player.cosmetics}
                 playerName={player.playerName}
                 absent={player.away}
                 signedIn={player.signedIn}

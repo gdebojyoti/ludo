@@ -18,7 +18,7 @@ export default function RivalList({ rivals }: Props) {
 
   const row = (rival: RivalSnapshot) => (
     <>
-      {/* In ivory, as in the Lobby, as a Rival has no Seat of their own here. */}
+      {/* In the avatar's base colour, as outside every Game. */}
       <Avatar playerName={nameOf(rival)} className="size-9 text-[15px] font-normal!" />
       <span className="min-w-0 flex-1 text-[15px] font-semibold wrap-anywhere">{nameOf(rival)}</span>
       <span className="flex-none text-[13px] text-ludo-on-page-muted">

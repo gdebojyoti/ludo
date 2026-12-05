@@ -454,6 +454,9 @@ export const startServer = async (
 /** How a Game shows a Guest with a tab connected, besides their Player name and whether they're the Host. */
 export const shownGuest = { away: false, signedIn: false, aiPlayer: false, title: null, cosmetics: {} };
 
+/** What an Account sends of what it wears, with no Theme, Avatar or Profile frame equipped. */
+export const wearingNothing = { equippedTheme: null, equippedAvatar: null, equippedProfileFrame: null };
+
 /** The Game code in what a tool returned. */
 export const gameCodeIn = (reply: { text: string }) => /Game code (\d{6})/.exec(reply.text)?.[1] ?? "";
 
