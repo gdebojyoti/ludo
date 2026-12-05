@@ -52,7 +52,7 @@ export const economyConfig: EconomyConfig = {
     placeholderGlitter: { name: "Placeholder Glitter", slot: "tokenFinish", price: 150 },
     placeholderStripes: { name: "Placeholder Stripes", slot: "tokenFinish", price: 100 },
     placeholderOwl: { name: "Placeholder Moon", slot: "avatar", price: 100 },
-    placeholderFox: { name: "Placeholder Leaf", slot: "avatar", price: 100 },
+    placeholderFox: { name: "Placeholder Leaf", slot: "avatar", price: null },
     placeholderSun: { name: "Placeholder Sun", slot: "avatar", price: 150 },
     placeholderStar: { name: "Placeholder Star", slot: "avatar", price: 250 },
     placeholderCrown: { name: "Placeholder Crown", slot: "avatar", price: 400 },
@@ -65,7 +65,7 @@ export const economyConfig: EconomyConfig = {
   },
   // Placeholders too, until the rewards are decided. Only a Cosmetic with no price can be one.
   levelRewards: {
-    3: ["placeholderYellowFrame", "placeholderWotChristmasFrame"],
+    3: ["placeholderYellowFrame", "placeholderWotChristmasFrame", "placeholderFox"],
     4: ["placeholderNeonFrame"],
     5: ["placeholderMarble"],
     15: ["placeholderNeonBreakoutFrame"],
