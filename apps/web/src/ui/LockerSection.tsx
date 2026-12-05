@@ -1,7 +1,7 @@
 import { use, useRef, useState } from "react";
 import { Award, ChevronRight } from "lucide-react";
 import { isTitleId, type LockerSnapshot } from "@ludo/shared";
-import Avatar, { baseColours } from "./Avatar";
+import Avatar from "./Avatar";
 import FramedAvatar from "./FramedAvatar";
 import { lockerParts, nameOf, wearing, wornIn, type LockerPart } from "./locker";
 import LockerSheet from "./LockerSheet";
@@ -50,7 +50,7 @@ export default function LockerSection({ playerName, locker, onChange }: Props) {
           </span>
         );
       case "avatar":
-        return <Avatar playerName={playerName} art={avatar} colours={baseColours} className="size-8 text-[13px]" />;
+        return <Avatar playerName={playerName} art={avatar} className="size-8 text-[13px]" />;
       case "profileFrame": {
         const frame = wornIn("profileFrame", locker);
         return (

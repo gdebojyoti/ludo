@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Award, Ban, Check, Lock } from "lucide-react";
 import type { LockerSnapshot } from "@ludo/shared";
-import Avatar, { baseColours } from "./Avatar";
+import Avatar from "./Avatar";
 import FramedAvatar from "./FramedAvatar";
 import Button from "./Button";
 import Coin from "./Coin";
@@ -89,7 +89,7 @@ export default function LockerSheet({ ref, part, playerName, locker, onWear }: P
       case "title":
         return id === null ? none : <Award size={24} className="text-ludo-accent-light" aria-hidden />;
       case "avatar":
-        return <Avatar playerName={playerName} art={id} colours={baseColours} className="size-10 text-base" />;
+        return <Avatar playerName={playerName} art={id} className="size-10 text-base" />;
       case "profileFrame":
         if (id === null) return none;
         return (

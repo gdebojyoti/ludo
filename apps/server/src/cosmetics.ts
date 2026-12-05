@@ -85,11 +85,14 @@ export const createCosmetics = (
 
   /**
    * The Avatar and Profile frame the Accounts with these IDs have equipped, by Account ID, read from the store as
-   * `findShownBy` does, without any since dropped from the catalogue.
+   * `findShownBy` does, without any since dropped from the catalogue. One left with neither is left out, as in the store.
    */
   const findLooks = async (accountIds: string[]): Promise<Map<string, Looks>> => {
     const looks = await accounts.findLooks(accountIds);
-    return new Map([...looks].map(([accountId, equipped]) => [accountId, inCatalogue(equipped)]));
+    return new Map([...looks].flatMap(([accountId, equipped]): [string, Looks][] => {
+      const kept = inCatalogue(equipped);
+      return Object.keys(kept).length > 0 ? [[accountId, kept]] : [];
+    }));
   };
 
   /** The Theme the Account has equipped, only for its own Player, or null for none. */

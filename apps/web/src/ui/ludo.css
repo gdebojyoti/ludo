@@ -187,7 +187,7 @@
     --ludo-seat-text-2: #3b1218;
     --ludo-seat-text-3: #fff8e8;
     --ludo-seat-empty: #eadbb9;
-    /* Every avatar outside a Seat's colour, and its initial: violet, a shade lighter in Christmas, to stand out on
+    /* Every avatar, and its initial, whatever its Seat: violet, a shade lighter in Christmas, to stand out on
        navy. */
     --ludo-avatar: #6a4c93;
     --ludo-avatar-text: #fff8e8;

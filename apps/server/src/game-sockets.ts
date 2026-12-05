@@ -11,6 +11,7 @@ import {
   type HandshakeAuth,
   type ServerToClientEvents,
   type Settings,
+  type Slot,
 } from "@ludo/shared";
 
 import type { AccountStore } from "./account-store.js";
@@ -21,6 +22,12 @@ import { isActive, type Game } from "./game-store.js";
 import type { PlayerAccount, PlayerData } from "./identity.js";
 import type { Profiles } from "./profiles.js";
 import { toSnapshot, type PlayersNow } from "./snapshot.js";
+
+// The Slots sent again on the Account as they're equipped, only ever to its own tabs: its Theme, and its Avatar and
+// Profile frame, for its own Player's avatar outside a Game. And those shown again to everyone in a Game with it. A new
+// Slot is in neither until it's added.
+const sentOnAccount: Slot[] = ["theme", "avatar", "profileFrame"];
+const shownInGames: Slot[] = ["avatar", "profileFrame", "tokenFinish"];
 
 export type GameIo = Server<ClientToServerEvents, ServerToClientEvents, object, PlayerData>;
 
@@ -222,10 +229,8 @@ export const handleGameSockets = (
       if (!isSlot(slot)) return reply({ ok: false, reason: "invalidSlot" });
       if (typeof cosmeticId !== "string" && cosmeticId !== null) return reply({ ok: false, reason: "cosmeticNotOwned" });
       const result = await cosmetics.equip(account.accountId, slot, cosmeticId);
-      // A Theme is only ever sent to the Account's own tabs, and anything else is shown to everyone in a Game with it.
-      // The Avatar and Profile frame are on the Account too, for its own Player's avatar outside a Game.
-      if (result.ok && slot !== "tokenFinish") await sendAccount(account);
-      if (result.ok && slot !== "theme") {
+      if (result.ok && sentOnAccount.includes(slot)) await sendAccount(account);
+      if (result.ok && shownInGames.includes(slot)) {
         await gameService.withActiveGamesOfAccount(account.accountId, (game) => sendToPlayers(game));
       }
       reply(result);

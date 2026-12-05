@@ -1,8 +1,7 @@
-import type { CSSProperties } from "react";
 import type { Seat, SnapshotSeat } from "@ludo/shared";
 import { boardMessages, commonMessages } from "./messages";
 import PlayerAvatar from "./PlayerAvatar";
-import { seatView } from "./seatView";
+import { seatBarStyle, seatView } from "./seatView";
 
 interface Props {
   seat: SnapshotSeat;
@@ -55,7 +54,7 @@ export default function PlayerCard({ seat, seatNumber, seatsFromViewer, mirrored
         xl:shadow-[inset_5px_0_0_var(--ludo-seat-bar)] ${direction} ${
           isTurn ? "border-2 border-ludo-accent bg-ludo-turn-card" : "border border-ludo-row-line bg-ludo-row"
         }`}
-      style={{ "--ludo-seat-bar": seatView(seatsFromViewer).colour } as CSSProperties}
+      style={seatBarStyle(seatView(seatsFromViewer).colour)}
     >
       <PlayerAvatar
         player={{ seat: seatNumber }}

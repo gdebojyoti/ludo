@@ -15,6 +15,8 @@ import EarningsCard from "./EarningsCard";
 import GuestOffer from "./GuestOffer";
 import Header from "./Header";
 import { boardMessages, commonMessages, resultMessages } from "./messages";
+import PlaceDisc from "./PlaceDisc";
+import { seatBarStyle } from "./seatView";
 import PlayerAvatar from "./PlayerAvatar";
 import XpIcon from "./XpIcon";
 
@@ -28,13 +30,6 @@ interface Props {
   payout: PayoutSnapshot | null;
   onBackToStart: () => void;
 }
-
-// The Standings with a medal's colour, gold, silver and bronze, as a disc behind the number, as on the Leaderboard.
-const medals: Record<number, string> = {
-  1: "bg-ludo-accent-light",
-  2: "bg-ludo-silver",
-  3: "bg-ludo-bronze",
-};
 
 export default function ResultScreen({ mode, board, earnings, payout, onBackToStart }: Props) {
   const winner = winnerAt(board);
@@ -123,7 +118,6 @@ export default function ResultScreen({ mode, board, earnings, payout, onBackToSt
             {standings.map((seat) => {
               const { playerName, standing, signedIn, aiPlayer, earnings: seatEarnings, index } = seat;
               const isViewer = index === viewer;
-              const medal = standing === null ? undefined : medals[standing];
               const line = about(seat, index);
               // Each Account's Coins and XP, once paid. Nothing while they're worked out, or if they couldn't be.
               const paid = seatEarnings?.state === "paid" && (seatEarnings.coins > 0 || seatEarnings.xp > 0)
@@ -135,27 +129,18 @@ export default function ResultScreen({ mode, board, earnings, payout, onBackToSt
               return (
                 <li
                   key={index}
-                  className={`flex items-center gap-2.5 rounded-[14px] ${
+                  className={`flex items-center gap-2.5 rounded-[14px] shadow-[inset_5px_0_0_var(--ludo-seat-bar)] ${
                     isViewer
                       ? "border-[1.5px] border-ludo-on-page bg-ludo-on-page/13 px-[11.5px] py-[9.5px]"
                       : "border border-ludo-row-line bg-ludo-row px-3 py-2.5"
                   }`}
-                  style={{ boxShadow: `inset 5px 0 0 ${colours(index).colour}` }}
+                  style={seatBarStyle(colours(index).colour)}
                 >
-                  {/* As on the Leaderboard: the number, on a disc of its medal's colour for 1st to 3rd. Read out as
-                      the ordinal, "1st". */}
-                  <span
-                    className={`flex h-7 min-w-7 flex-none items-center justify-center rounded-full text-sm font-bold ${
-                      medal ? `${medal} px-1 text-ludo-ink` : "text-ludo-on-page-muted"
-                    }`}
-                  >
-                    {standing !== null && (
-                      <>
-                        <span aria-hidden>{standing.toLocaleString("en")}</span>
-                        <span className="sr-only">{resultMessages.standing(standing)}</span>
-                      </>
-                    )}
-                  </span>
+                  {/* As on the Leaderboard. Read out as the ordinal, "1st". */}
+                  <PlaceDisc
+                    place={standing}
+                    label={standing === null ? undefined : resultMessages.standing(standing)}
+                  />
                   <PlayerAvatar
                     player={{ seat: index }}
                     cosmetics={seat.cosmetics}
@@ -171,7 +156,7 @@ export default function ResultScreen({ mode, board, earnings, payout, onBackToSt
                       }`}
                     >
                       {playerName}
-                      <span className="sr-only">{resultMessages.seatColour(seatsClockwise(viewer, index))}</span>
+                      <span className="sr-only">{resultMessages.seatColour(colours(index).colourName)}</span>
                     </span>
                     {line && (
                       <span

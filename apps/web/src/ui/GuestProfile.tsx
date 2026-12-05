@@ -1,6 +1,6 @@
 import type { ComponentType } from "react";
 import { Podium, Shirt, Smartphone, Users } from "lucide-react";
-import Avatar, { baseColours } from "./Avatar";
+import Avatar from "./Avatar";
 import Coin from "./Coin";
 import { profileMessages, tabMessages } from "./messages";
 import SignIn from "./SignIn";
@@ -27,10 +27,9 @@ export default function GuestProfile({ playerName, onBack }: Props) {
     <TabScreen title={tabMessages.tabs.profile} onBack={onBack}>
       <div className="flex flex-col gap-[22px]">
         <div className="flex items-center gap-3.5">
-          {/* In the avatar's base colour, as every avatar is outside a Seat's colour. */}
+          {/* An initial, as a Guest has no Cosmetics. */}
           <Avatar
             playerName={playerName}
-            colours={baseColours}
             className="size-14 border-[3px]! border-ludo-card-raised! text-2xl font-normal!"
           />
           <div className="flex min-w-0 flex-col gap-[3px]">

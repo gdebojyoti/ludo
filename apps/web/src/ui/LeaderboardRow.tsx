@@ -1,6 +1,7 @@
 import type { LeaderboardEntry } from "@ludo/shared";
 import FramedAvatar from "./FramedAvatar";
 import { commonMessages, leaderboardMessages, playerSheetMessages, profileMessages } from "./messages";
+import PlaceDisc from "./PlaceDisc";
 import XpIcon from "./XpIcon";
 
 interface Props {
@@ -9,20 +10,12 @@ interface Props {
   onOpen: () => void;
 }
 
-// The places with a medal's colour, gold, silver and bronze, as a disc behind the number.
-const medals: Record<number, string> = {
-  1: "bg-ludo-accent-light",
-  2: "bg-ludo-silver",
-  3: "bg-ludo-bronze",
-};
-
 // An Account on the Leaderboard, opening its Profile: its place, its avatar in its frame, its Player name and Level, and
 // its XP this week. The viewer's own stands out, outlined in ivory and named "You" in gold, as on the Result screen. Its
 // edge is thicker, so it has less padding, to stay the same size.
 export default function LeaderboardRow({ entry, isOwn, onOpen }: Props) {
   const { place, playerName, avatar, profileFrame, level, xp } = entry;
   const shownName = playerName ?? profileMessages.unnamedPlayer;
-  const medal = medals[place];
   return (
     <li>
       <button
@@ -36,13 +29,7 @@ export default function LeaderboardRow({ entry, isOwn, onOpen }: Props) {
         aria-label={playerSheetMessages.open(shownName, isOwn)}
         onClick={onOpen}
       >
-        <span
-          className={`flex h-7 min-w-7 flex-none items-center justify-center rounded-full text-sm font-bold ${
-            medal ? `${medal} px-1 text-ludo-ink` : "text-ludo-on-page-muted"
-          }`}
-        >
-          {place.toLocaleString("en")}
-        </span>
+        <PlaceDisc place={place} />
         {/* Its whole avatar, in the Profile frame it wears. */}
         <span className="flex size-10 flex-none items-center justify-center">
           <FramedAvatar
