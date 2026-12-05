@@ -198,14 +198,14 @@ export const lockerMessages = {
     achievement: "Achievement",
     given: "Given",
   },
-  // What gets something the Player doesn't have yet: a Level, or what earns an Achievement, after a lock. A price is
-  // its amount, followed by the Coin, and named for screen readers.
-  level: (level: number) => `Level ${level}`,
+  // Under something the Player doesn't have yet: that it's locked, after a lock, as the call to action says what unlocks
+  // it, or its price, its amount followed by the Coin, and named for screen readers.
+  locked: "Locked",
   earnedBy,
   price: (price: number) => price.toLocaleString("en"),
   coins: "coins",
-  // The sheet's call to action, for what's selected. Followed by the Coin.
-  buy: (name: string, price: number) => `Buy ${name} for ${price.toLocaleString("en")}`,
+  // The sheet's call to action, for what's selected. Disabled for something for sale, until buying is built (#87).
+  comingSoon: "Coming soon",
   equip: (name: string) => `Equip ${name}`,
   // For each part's default, saying what wearing it does.
   wearDefault: {

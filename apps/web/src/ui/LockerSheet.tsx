@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Award, Ban, Check, Lock } from "lucide-react";
 import type { LockerSnapshot } from "@ludo/shared";
 import Avatar from "./Avatar";
@@ -29,15 +29,35 @@ const lockedEdge = "border border-dashed border-ludo-line p-[9px]";
 /** The page's colour, lightened, behind what the Player doesn't have yet. */
 const toGetPreviewLook = "bg-[color-mix(in_srgb,var(--color-ludo-page)_90%,white)]";
 
+/** Whether it can scroll further down: a pixel short of its bottom counts as there, for rounding. */
+const hasContentBelow = (scroller: HTMLElement) => {
+  return scroller.scrollTop + scroller.clientHeight < scroller.scrollHeight - 1;
+};
+
 // A sheet of the Locker (#86), opened from a row of the Profile's "Customise your look": on phones, a sheet that slides
 // up from the bottom of the screen over a scrim, and on desktop, a card in the middle of the window, over the Profile's
 // dialog. It lists what the Player has for the part, from the default, with where each came from, and the first few of
 // what they don't have yet, with what gets each.
 // It opens with what they wear selected. Tapping a tile selects it, and the call to action below says what can be done
-// with it: wear something they have, which closes the sheet, buy something for sale, which isn't built yet (#87), or,
-// disabled, what unlocks the rest. Closing the sheet any other way, by a tap on the scrim or Escape, drops the selection.
+// with it: wear something they have, which closes the sheet, or, disabled, that buying something for sale is coming
+// soon (#87), or what unlocks the rest. Closing the sheet any other way, by a tap on the scrim or Escape, drops the
+// selection.
 export default function LockerSheet({ ref, part, playerName, locker, onWear }: Props) {
   const titleId = useId();
+  const contentRef = useRef<HTMLDivElement>(null);
+  // Whether some of the sheet is scrolled out of view below its call to action, which then casts a shadow up over it.
+  const [contentBelow, setContentBelow] = useState(false);
+
+  // Checked again as the sheet opens, as what's in it changes, and as the window does.
+  useEffect(() => {
+    const dialog = ref.current;
+    const content = contentRef.current;
+    if (!dialog || !content) return;
+    const observer = new ResizeObserver(() => setContentBelow(hasContentBelow(dialog)));
+    observer.observe(dialog);
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [ref]);
   // The tile the Player selected, by its id, null being the default; undefined until they do, which selects what they
   // wear. And whether the last change failed.
   const [picked, setPicked] = useState<{ id: string | null }>();
@@ -98,14 +118,17 @@ export default function LockerSheet({ ref, part, playerName, locker, onWear }: P
         type="button"
         aria-pressed={isSelected}
         disabled={wearingNow}
-        className={`flex min-w-0 cursor-pointer flex-col gap-[7px] rounded-[14px] bg-ludo-card-raised text-left ${
+        className={`flex min-w-0 cursor-pointer flex-col gap-2 rounded-[14px] bg-ludo-card-raised text-left ${
           isSelected ? selectedEdge : edge
         }`}
         onClick={() => select(id)}
       >
         <span className={`flex h-15 items-center justify-center rounded-[10px] ${previewLook}`}>{preview(id)}</span>
-        <span className="text-[13px] leading-tight font-semibold wrap-anywhere">{name(id)}</span>
-        <span className="flex min-h-[22px] items-center">{under}</span>
+        {/* The name and what's under it, close together, as one label, further from the preview. */}
+        <span className="flex flex-col gap-1">
+          <span className="text-[13px] leading-tight font-semibold wrap-anywhere">{name(id)}</span>
+          <span className="flex items-center">{under}</span>
+        </span>
       </button>
     );
   };
@@ -136,7 +159,12 @@ export default function LockerSheet({ ref, part, playerName, locker, onWear }: P
           return null;
       }
     };
-    return tile(id, <span className="text-[11px] text-ludo-ink-muted">{under()}</span>, ownedEdge, "bg-ludo-page");
+    return tile(
+      id,
+      <span className="text-[11px] leading-none text-ludo-ink-muted">{under()}</span>,
+      ownedEdge,
+      "bg-ludo-page",
+    );
   };
 
   const toGetTile = ({ id, unlock }: ItemToGet) => {
@@ -144,7 +172,7 @@ export default function LockerSheet({ ref, part, playerName, locker, onWear }: P
       case "price":
         return tile(
           id,
-          <span className="inline-flex items-center gap-1 text-xs font-bold">
+          <span className="inline-flex items-center gap-1 text-xs leading-none font-bold">
             {lockerMessages.price(unlock.price)}
             <Coin size={13} />
             <span className="sr-only">{lockerMessages.coins}</span>
@@ -156,9 +184,9 @@ export default function LockerSheet({ ref, part, playerName, locker, onWear }: P
       case "achievement":
         return tile(
           id,
-          <span className="inline-flex items-center gap-1 text-[11px] leading-[1.3] font-semibold text-ludo-ink-muted">
+          <span className="inline-flex items-center gap-1 text-[11px] leading-none font-semibold text-ludo-ink-muted">
             <Lock size={12} strokeWidth={2.4} className="flex-none" aria-hidden />
-            {unlock.type === "level" ? lockerMessages.level(unlock.level) : lockerMessages.earnedBy(unlock.achievement)}
+            {lockerMessages.locked}
           </span>,
           lockedEdge,
           toGetPreviewLook,
@@ -168,17 +196,11 @@ export default function LockerSheet({ ref, part, playerName, locker, onWear }: P
 
   // What can be done with what's selected.
   const callToAction = () => {
-    const look = "mt-1 flex items-center justify-center gap-1.5";
+    const look = "flex items-center justify-center gap-1.5";
     switch (selectedToGet?.unlock.type) {
       case "price":
-        // Buying isn't built yet (#87), so it does nothing.
-        return (
-          <Button variant="solid" className={look}>
-            {lockerMessages.buy(name(selectedToGet.id), selectedToGet.unlock.price)}
-            <Coin size={18} />
-            <span className="sr-only">{lockerMessages.coins}</span>
-          </Button>
-        );
+        // Buying isn't built yet (#87).
+        return <Button variant="solid" className={look} disabled>{lockerMessages.comingSoon}</Button>;
       case "level":
         return (
           <Button variant="solid" className={look} disabled>
@@ -213,16 +235,17 @@ export default function LockerSheet({ ref, part, playerName, locker, onWear }: P
     <dialog
       ref={ref}
       className="ludo-dialog mx-auto mt-auto mb-0 w-full max-w-[430px] rounded-t-[28px] bg-ludo-card px-[18px] pt-2.5
-        pb-6 text-left font-ludo-ui text-ludo-ink motion-safe:animate-ludo-sheet-in xl:m-auto xl:rounded-[22px]
+        text-left font-ludo-ui text-ludo-ink motion-safe:animate-ludo-sheet-in xl:m-auto xl:rounded-[22px]
         xl:px-5 xl:pt-6 xl:shadow-[0_20px_50px_rgba(0,0,0,0.5)] xl:motion-safe:animate-none"
       aria-labelledby={titleId}
       onClick={closeOnScrimTap}
+      onScroll={(event) => setContentBelow(hasContentBelow(event.currentTarget))}
       onClose={() => {
         setPicked(undefined);
         setFailed(false);
       }}
     >
-      <div className="flex flex-col gap-3">
+      <div ref={contentRef} className="flex flex-col gap-3">
         {/* The sheet's handle, which a card on desktop doesn't have. */}
         <span className="h-1 w-10 self-center rounded-sm bg-ludo-board-line xl:hidden" aria-hidden />
         <h2 id={titleId} className="m-0 font-ludo-display text-2xl font-normal">{lockerMessages.parts[part]}</h2>
@@ -234,8 +257,16 @@ export default function LockerSheet({ ref, part, playerName, locker, onWear }: P
             <div className="grid grid-cols-3 gap-2">{toGet.map(toGetTile)}</div>
           </>
         )}
-        {failed && <p className="m-0 text-sm text-ludo-ink-muted" role="alert">{lockerMessages.failed}</p>}
-        {callToAction()}
+        {/* Stuck to the bottom of the sheet while its tiles scroll under it, blurred, as BottomBar.tsx is to a screen's:
+            16px above and below, across the sheet's full width, with its sides in line with the tiles. Pulled up by the
+            gap above it, so its own padding is all there is between them. A soft shadow while tiles are under it. */}
+        <div
+          className={`sticky bottom-0 -mx-4.5 -mt-3 flex flex-col gap-2.5 bg-ludo-card/60 px-4.5 py-4 backdrop-blur-md
+            transition-shadow xl:-mx-5 xl:px-5 ${contentBelow ? "shadow-[0_-6px_14px_-6px_rgba(0,0,0,0.22)]" : ""}`}
+        >
+          {failed && <p className="m-0 text-sm text-ludo-ink-muted" role="alert">{lockerMessages.failed}</p>}
+          {callToAction()}
+        </div>
       </div>
     </dialog>
   );
