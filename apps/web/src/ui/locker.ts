@@ -15,8 +15,8 @@ export const lockerParts = ["title", "avatar", "profileFrame"] as const;
 
 export type LockerPart = (typeof lockerParts)[number];
 
-/** How many of what the Player doesn't have yet a sheet lists. */
-const moreToGetCount = 3;
+/** How many of what the Player doesn't have yet each part's sheet lists. None for Profile frames, for now. */
+const moreToGetCount: Record<LockerPart, number> = { title: 3, avatar: 3, profileFrame: 0 };
 
 /** Where something the Player has came from, said under its name. */
 export type Origin =
@@ -99,5 +99,5 @@ export const toGetIn = (part: LockerPart, locker: LockerSnapshot): ItemToGet[] =
       const level = levelGiving(cosmeticId);
       return level === undefined ? [] : [{ id: cosmeticId, unlock: { type: "level", level } }];
     });
-  return toGet.slice(0, moreToGetCount);
+  return toGet.slice(0, moreToGetCount[part]);
 };

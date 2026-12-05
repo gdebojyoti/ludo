@@ -8,7 +8,7 @@ import { closeOnScrimTap } from "./dialog";
 import { nameOf, ownedIn, toGetIn, wornIn, type ItemToGet, type LockerPart, type OwnedItem } from "./locker";
 import { lockerMessages } from "./messages";
 import PlayerTitle from "./PlayerTitle";
-import ProfileFrame from "./ProfileFrame";
+import ProfileFrame, { framedAvatarLook } from "./ProfileFrame";
 import { seatView } from "./seatView";
 
 interface Props {
@@ -61,8 +61,13 @@ export default function LockerSheet({ ref, part, playerName, locker, onWear }: P
       case "profileFrame":
         return (
           <span className="relative flex size-13 items-center justify-center">
+            <Avatar
+              playerName={playerName}
+              art={avatar}
+              colours={seatView(0)}
+              className={`size-10 text-base ${framedAvatarLook(id)}`}
+            />
             {id !== null && <ProfileFrame cosmeticId={id} />}
-            <Avatar playerName={playerName} art={avatar} colours={seatView(0)} className="size-10 text-base" />
           </span>
         );
     }

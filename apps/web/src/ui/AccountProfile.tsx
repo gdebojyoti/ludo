@@ -5,7 +5,7 @@ import LockerSection from "./LockerSection";
 import { profileMessages } from "./messages";
 import PlayerTitle from "./PlayerTitle";
 import { placeholderProfile, showPlaceholderProfile } from "./profilePlaceholder";
-import ProfileFrame from "./ProfileFrame";
+import ProfileFrame, { framedAvatarLook } from "./ProfileFrame";
 import { useLocker, useOwnProfile } from "./profiles";
 import RivalList from "./RivalList";
 import { seatView } from "./seatView";
@@ -44,7 +44,7 @@ export default function AccountProfile({ playerName, balance, opened }: Props) {
             playerName={playerName}
             art={locker?.equipped.avatar}
             colours={seatView(0)}
-            className="relative size-18 border-3! text-[30px] font-normal!"
+            className={`relative size-18 border-3! text-[30px] font-normal! ${framedAvatarLook(frame)}`}
           />
           {/* In its frame, a Cosmetic, laid over the avatar's edges. */}
           {frame && <ProfileFrame cosmeticId={frame} />}

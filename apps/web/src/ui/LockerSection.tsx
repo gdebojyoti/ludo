@@ -5,7 +5,7 @@ import Avatar from "./Avatar";
 import { lockerParts, nameOf, wearing, wornIn, type LockerPart } from "./locker";
 import LockerSheet from "./LockerSheet";
 import { lockerMessages } from "./messages";
-import ProfileFrame from "./ProfileFrame";
+import ProfileFrame, { framedAvatarLook } from "./ProfileFrame";
 import { ProfilesContext } from "./profiles";
 import { seatView } from "./seatView";
 
@@ -56,13 +56,13 @@ export default function LockerSection({ playerName, locker, onChange }: Props) {
         const frame = wornIn("profileFrame", locker);
         return (
           <span className="relative flex size-[34px] items-center justify-center">
-            {frame !== null && <ProfileFrame cosmeticId={frame} />}
             <Avatar
               playerName={playerName}
               art={avatar}
               colours={seatView(0)}
-              className="size-6 border-[1.5px]! text-[10px]"
+              className={`size-6 border-[1.5px]! text-[10px] ${framedAvatarLook(frame)}`}
             />
+            {frame !== null && <ProfileFrame cosmeticId={frame} />}
           </span>
         );
       }

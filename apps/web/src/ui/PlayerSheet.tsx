@@ -7,7 +7,7 @@ import { BalanceContext } from "./balance";
 import { closeOnScrimTap } from "./dialog";
 import { commonMessages, playerSheetMessages, profileMessages } from "./messages";
 import PlayerTitle from "./PlayerTitle";
-import ProfileFrame from "./ProfileFrame";
+import ProfileFrame, { framedAvatarLook } from "./ProfileFrame";
 import { placeholderProfile, showPlaceholderProfile } from "./profilePlaceholder";
 import { usePlayerProfile } from "./profiles";
 import StatsByMode from "./StatsByMode";
@@ -141,13 +141,14 @@ export default function PlayerSheet({
         <div className="flex items-center gap-3.5">
           {/* In ivory, as in the Lobby, not in a Seat's colour. Framed by the Profile frame their Account has equipped. */}
           <span className="relative flex size-20 flex-none items-center justify-center">
-            {profile?.cosmetics.profileFrame && <ProfileFrame cosmeticId={profile.cosmetics.profileFrame} />}
             <Avatar
               playerName={playerName}
               art={profile?.cosmetics.avatar}
-              className="relative size-[62px] border-2 border-ludo-board-line bg-ludo-card-raised! text-[26px]
-                font-normal!"
+              className={`relative size-[62px] border-2 border-ludo-board-line bg-ludo-card-raised! text-[26px]
+                font-normal! ${framedAvatarLook(profile?.cosmetics.profileFrame)}`}
             />
+            {/* Laid over the avatar's edges. */}
+            {profile?.cosmetics.profileFrame && <ProfileFrame cosmeticId={profile.cosmetics.profileFrame} />}
           </span>
           <div className="flex min-w-0 flex-1 flex-col items-start gap-1">
             <h2
