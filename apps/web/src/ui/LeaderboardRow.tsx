@@ -20,7 +20,7 @@ const medals: Record<number, string> = {
 // week. The viewer's own stands out, outlined in ivory and named "You" in gold, as on the Result screen. Its edge is
 // thicker, so it has less padding, to stay the same size.
 export default function LeaderboardRow({ entry, isOwn, onOpen }: Props) {
-  const { place, playerName, level, xp } = entry;
+  const { place, playerName, avatar, level, xp } = entry;
   const shownName = playerName ?? profileMessages.unnamedPlayer;
   const medal = medals[place];
   return (
@@ -43,8 +43,9 @@ export default function LeaderboardRow({ entry, isOwn, onOpen }: Props) {
         >
           {place.toLocaleString("en")}
         </span>
-        {/* In ivory, as in the Lobby, as an Account has no Seat of its own here. */}
-        <Avatar playerName={shownName} className="size-9 text-[15px] font-normal!" />
+        {/* In ivory, as in the Lobby, as an Account has no Seat of its own here: the Avatar it has equipped, or its
+            initial. */}
+        <Avatar playerName={shownName} art={avatar} className="size-9 text-[15px] font-normal!" />
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span
             className={`text-[15px] leading-tight wrap-anywhere ${
