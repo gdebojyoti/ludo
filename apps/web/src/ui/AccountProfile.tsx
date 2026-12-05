@@ -1,14 +1,12 @@
 import { economyConfig, levelOf, titleConfig, type OwnProfileSnapshot, type Prize } from "@ludo/shared";
 import AchievementList from "./AchievementList";
-import Avatar from "./Avatar";
+import FramedAvatar from "./FramedAvatar";
 import LockerSection from "./LockerSection";
 import { profileMessages } from "./messages";
 import PlayerTitle from "./PlayerTitle";
 import { placeholderProfile, showPlaceholderProfile } from "./profilePlaceholder";
-import ProfileFrame, { framedAvatarLook } from "./ProfileFrame";
 import { useLocker, useOwnProfile } from "./profiles";
 import RivalList from "./RivalList";
-import { seatView } from "./seatView";
 import SignOut from "./SignOut";
 import StatsByMode from "./StatsByMode";
 import SupporterBadge from "./SupporterBadge";
@@ -39,15 +37,13 @@ export default function AccountProfile({ playerName, balance, opened }: Props) {
     <div className="flex flex-1 flex-col gap-6">
       <section className="flex flex-col items-center gap-2.5 text-center">
         <span className="relative flex size-23 flex-none items-center justify-center">
-          {/* In the viewer's own colour, as their Seat is on every Board they see. */}
-          <Avatar
+          {/* Their whole avatar, in the Profile frame they wear. */}
+          <FramedAvatar
             playerName={playerName}
-            art={locker?.equipped.avatar}
-            colours={seatView(0)}
-            className={`relative size-18 border-3! text-[30px] font-normal! ${framedAvatarLook(frame)}`}
+            avatar={locker?.equipped.avatar}
+            profileFrame={frame}
+            className="size-18 border-3! text-[30px] font-normal!"
           />
-          {/* In its frame, a Cosmetic, laid over the avatar's edges. */}
-          {frame && <ProfileFrame cosmeticId={frame} />}
         </span>
         <div className="flex flex-col items-center gap-1">
           <h2 className="m-0 inline-flex items-center gap-2 font-ludo-display text-[26px] font-normal wrap-anywhere">

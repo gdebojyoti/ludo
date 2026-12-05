@@ -15,6 +15,12 @@ interface Props {
   style?: CSSProperties;
 }
 
+/**
+ * The colours of every avatar that isn't in a Seat's colour: the Player's own, on Profiles, the Leaderboard, the Start
+ * screen and in Games, where each Seat's colour shows beside it instead. Set by each theme in ludo.css.
+ */
+export const baseColours = { colour: "var(--ludo-avatar)", textColour: "var(--ludo-avatar-text)" };
+
 /** A Player name's first letter, as on an avatar. */
 const initial = (playerName: string) => [...playerName.trim()][0]?.toUpperCase() ?? "";
 

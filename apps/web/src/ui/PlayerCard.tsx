@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import type { Seat, SnapshotSeat } from "@ludo/shared";
 import { boardMessages, commonMessages } from "./messages";
 import PlayerAvatar from "./PlayerAvatar";
@@ -44,17 +45,22 @@ export default function PlayerCard({ seat, seatNumber, seatsFromViewer, mirrored
     );
   }
 
+  // On desktop, where the cards are a list beside the Board, away from the Yards, the Seat's colour is a bar down the
+  // card's left edge, inside its border and following its corners, drawn as a shadow so it takes no space, as in the
+  // Result screen's Standings, with as much more padding on the left, so the avatar is as far from it as from the edge.
+  // On phones, each card sits by its own Yard, which says it.
   return (
     <div
-      className={`flex h-16 min-w-0 flex-1 items-center gap-2.5 rounded-[14px] px-2.5 py-2 xl:flex-none ${direction} ${
-        isTurn ? "border-2 border-ludo-accent bg-ludo-turn-card" : "border border-ludo-row-line bg-ludo-row"
-      }`}
+      className={`flex h-16 min-w-0 flex-1 items-center gap-2.5 rounded-[14px] px-2.5 py-2 xl:flex-none xl:pl-3.75
+        xl:shadow-[inset_5px_0_0_var(--ludo-seat-bar)] ${direction} ${
+          isTurn ? "border-2 border-ludo-accent bg-ludo-turn-card" : "border border-ludo-row-line bg-ludo-row"
+        }`}
+      style={{ "--ludo-seat-bar": seatView(seatsFromViewer).colour } as CSSProperties}
     >
       <PlayerAvatar
         player={{ seat: seatNumber }}
+        cosmetics={seat.cosmetics}
         playerName={playerName}
-        colours={seatView(seatsFromViewer)}
-        ringed={isTurn}
         absent={away || left}
         signedIn={seat.signedIn}
         aiPlayer={seat.aiPlayer}

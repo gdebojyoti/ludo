@@ -1,9 +1,9 @@
-import { useState, type CSSProperties, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { CircleAlert, RefreshCw } from "lucide-react";
 import { gameCodeLength, type GameMode, type Prize } from "@ludo/shared";
-import Avatar from "./Avatar";
 import Button from "./Button";
 import CreateGameButton from "./CreateGameButton";
+import FramedAvatar from "./FramedAvatar";
 import LeaderboardButton from "./LeaderboardButton";
 import { commonMessages, startMessages } from "./messages";
 import ProfileButton from "./ProfileButton";
@@ -21,6 +21,10 @@ interface Props {
    */
   waiting: boolean;
   playerName: string;
+  /** The Avatar the Player's Account has equipped, by its id; null for none, or a Guest. */
+  avatar: string | null;
+  /** The Profile frame the Player's Account has equipped, by its id; null for none, or a Guest. */
+  profileFrame: string | null;
   /** Whether the Player is signed in to an Account; undefined until the server says. */
   signedIn: boolean | undefined;
   /** The Account's Coin balance and all its XP; undefined until the server has sent them, or if it couldn't read them. */
@@ -41,6 +45,8 @@ const logoYards = [1, 2, 0, 3].map((seatsFromViewer) => seatView(seatsFromViewer
 export default function StartScreen({
   waiting,
   playerName,
+  avatar,
+  profileFrame,
   signedIn,
   balance,
   disabled,
@@ -151,12 +157,12 @@ export default function StartScreen({
             <SnowCap largeCorners />
           </div>
           <div className="flex items-center gap-3">
-            {/* Ringed in the viewer's own colour, as their Seat is on every Board they see. */}
-            <Avatar
+            {/* Their whole avatar, as in a Game. */}
+            <FramedAvatar
               playerName={playerName}
-              colours={seatView(0)}
-              className="size-10 text-base shadow-[0_0_0_2px_var(--ludo-own-colour)] border-ludo-card-raised!"
-              style={{ "--ludo-own-colour": seatView(0).colour } as CSSProperties}
+              avatar={avatar}
+              profileFrame={profileFrame}
+              className="size-10 text-base"
             />
             <span className="flex min-w-0 flex-1 flex-col gap-px">
               <span className="text-xs text-ludo-ink-muted">{startMessages.playingAs}</span>

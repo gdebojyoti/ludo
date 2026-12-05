@@ -1,5 +1,5 @@
 import type { LeaderboardEntry } from "@ludo/shared";
-import Avatar from "./Avatar";
+import FramedAvatar from "./FramedAvatar";
 import { commonMessages, leaderboardMessages, playerSheetMessages, profileMessages } from "./messages";
 import XpIcon from "./XpIcon";
 
@@ -16,11 +16,11 @@ const medals: Record<number, string> = {
   3: "bg-ludo-bronze",
 };
 
-// An Account on the Leaderboard, opening its Profile: its place, its avatar, its Player name and Level, and its XP this
-// week. The viewer's own stands out, outlined in ivory and named "You" in gold, as on the Result screen. Its edge is
-// thicker, so it has less padding, to stay the same size.
+// An Account on the Leaderboard, opening its Profile: its place, its avatar in its frame, its Player name and Level, and
+// its XP this week. The viewer's own stands out, outlined in ivory and named "You" in gold, as on the Result screen. Its
+// edge is thicker, so it has less padding, to stay the same size.
 export default function LeaderboardRow({ entry, isOwn, onOpen }: Props) {
-  const { place, playerName, avatar, level, xp } = entry;
+  const { place, playerName, avatar, profileFrame, level, xp } = entry;
   const shownName = playerName ?? profileMessages.unnamedPlayer;
   const medal = medals[place];
   return (
@@ -43,9 +43,15 @@ export default function LeaderboardRow({ entry, isOwn, onOpen }: Props) {
         >
           {place.toLocaleString("en")}
         </span>
-        {/* In ivory, as in the Lobby, as an Account has no Seat of its own here: the Avatar it has equipped, or its
-            initial. */}
-        <Avatar playerName={shownName} art={avatar} className="size-9 text-[15px] font-normal!" />
+        {/* Its whole avatar, in the Profile frame it wears. */}
+        <span className="flex size-10 flex-none items-center justify-center">
+          <FramedAvatar
+            playerName={shownName}
+            avatar={avatar}
+            profileFrame={profileFrame}
+            className="size-9 text-[15px] font-normal!"
+          />
+        </span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span
             className={`text-[15px] leading-tight wrap-anywhere ${

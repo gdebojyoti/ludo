@@ -1,5 +1,5 @@
 import type { RivalSnapshot } from "@ludo/shared";
-import Avatar from "./Avatar";
+import Avatar, { baseColours } from "./Avatar";
 import { profileMessages } from "./messages";
 import PlayerSheet from "./PlayerSheet";
 import { useProfileSheet } from "./useProfileSheet";
@@ -18,8 +18,8 @@ export default function RivalList({ rivals }: Props) {
 
   const row = (rival: RivalSnapshot) => (
     <>
-      {/* In ivory, as in the Lobby, as a Rival has no Seat of their own here. */}
-      <Avatar playerName={nameOf(rival)} className="size-9 text-[15px] font-normal!" />
+      {/* In the avatar's base colour, as outside every Game. */}
+      <Avatar playerName={nameOf(rival)} colours={baseColours} className="size-9 text-[15px] font-normal!" />
       <span className="min-w-0 flex-1 text-[15px] font-semibold wrap-anywhere">{nameOf(rival)}</span>
       <span className="flex-none text-[13px] text-ludo-on-page-muted">
         {profileMessages.record(rival.wins, rival.losses)}

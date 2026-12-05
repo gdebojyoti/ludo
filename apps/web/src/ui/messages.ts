@@ -400,6 +400,9 @@ export const resultMessages = {
   capture: (winner: NamedPlayer, captured: NamedPlayer[]) =>
     `${winner.isOwn ? "You" : firstName(winner.playerName)} captured ${list(captured.map(tokenOf))}.`,
   standingsHeading: "Standings",
+  // Read after a Player's name in the Standings, for the colour of the bar down their row: their Seat's colour as the
+  // viewer sees it, counting clockwise from the viewer's own, red.
+  seatColour: (seatsFromViewer: number) => `, ${["Red", "Green", "Yellow", "Blue"][seatsFromViewer]} Seat`,
   // A Player's Standing. Players who tied show the same one.
   standing: (standing: number) => ordinal(standing),
   // The line under a Player's name in the Standings, after "You" for the viewer.

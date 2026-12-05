@@ -1,13 +1,12 @@
 import { use, useRef, useState } from "react";
 import { Award, ChevronRight } from "lucide-react";
 import { isTitleId, type LockerSnapshot } from "@ludo/shared";
-import Avatar from "./Avatar";
+import Avatar, { baseColours } from "./Avatar";
+import FramedAvatar from "./FramedAvatar";
 import { lockerParts, nameOf, wearing, wornIn, type LockerPart } from "./locker";
 import LockerSheet from "./LockerSheet";
 import { lockerMessages } from "./messages";
-import ProfileFrame, { framedAvatarLook } from "./ProfileFrame";
 import { ProfilesContext } from "./profiles";
-import { seatView } from "./seatView";
 
 interface Props {
   playerName: string;
@@ -51,18 +50,17 @@ export default function LockerSection({ playerName, locker, onChange }: Props) {
           </span>
         );
       case "avatar":
-        return <Avatar playerName={playerName} art={avatar} colours={seatView(0)} className="size-8 text-[13px]" />;
+        return <Avatar playerName={playerName} art={avatar} colours={baseColours} className="size-8 text-[13px]" />;
       case "profileFrame": {
         const frame = wornIn("profileFrame", locker);
         return (
-          <span className="relative flex size-[34px] items-center justify-center">
-            <Avatar
+          <span className="flex size-[34px] items-center justify-center">
+            <FramedAvatar
               playerName={playerName}
-              art={avatar}
-              colours={seatView(0)}
-              className={`size-6 border-[1.5px]! text-[10px] ${framedAvatarLook(frame)}`}
+              avatar={avatar}
+              profileFrame={frame}
+              className="size-6 border-[1.5px]! text-[10px]"
             />
-            {frame !== null && <ProfileFrame cosmeticId={frame} />}
           </span>
         );
       }

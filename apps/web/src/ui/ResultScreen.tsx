@@ -29,6 +29,13 @@ interface Props {
   onBackToStart: () => void;
 }
 
+// The Standings with a medal's colour, gold, silver and bronze, as a disc behind the number, as on the Leaderboard.
+const medals: Record<number, string> = {
+  1: "bg-ludo-accent-light",
+  2: "bg-ludo-silver",
+  3: "bg-ludo-bronze",
+};
+
 export default function ResultScreen({ mode, board, earnings, payout, onBackToStart }: Props) {
   const winner = winnerAt(board);
   const viewer = board.seat;
@@ -86,11 +93,11 @@ export default function ResultScreen({ mode, board, earnings, payout, onBackToSt
             text-ludo-ink"
           style={{ borderTopColor: colours(winner).colour }}
         >
+          {/* Their Seat's colour is the card's top edge. */}
           <PlayerAvatar
             player={{ seat: winner }}
+            cosmetics={board.seats[winner]?.cosmetics ?? {}}
             playerName={winnerName}
-            colours={colours(winner)}
-            ringed
             className="size-14 border-[3px]! border-ludo-card-raised! text-2xl font-normal!"
             signedIn={board.seats[winner]?.signedIn ?? false}
             aiPlayer={board.seats[winner]?.aiPlayer ?? false}
@@ -116,13 +123,15 @@ export default function ResultScreen({ mode, board, earnings, payout, onBackToSt
             {standings.map((seat) => {
               const { playerName, standing, signedIn, aiPlayer, earnings: seatEarnings, index } = seat;
               const isViewer = index === viewer;
+              const medal = standing === null ? undefined : medals[standing];
               const line = about(seat, index);
               // Each Account's Coins and XP, once paid. Nothing while they're worked out, or if they couldn't be.
               const paid = seatEarnings?.state === "paid" && (seatEarnings.coins > 0 || seatEarnings.xp > 0)
                 ? seatEarnings
                 : null;
               // The viewer's own row stands out, outlined in ivory and named in gold, as in the Lobby. Its edge is
-              // thicker, so it has less padding, to stay the same size.
+              // thicker, so it has less padding, to stay the same size. Every row has its Seat's colour as a bar down
+              // its left edge, inside its border and following its corners, drawn as a shadow so it takes no space.
               return (
                 <li
                   key={index}
@@ -131,18 +140,26 @@ export default function ResultScreen({ mode, board, earnings, payout, onBackToSt
                       ? "border-[1.5px] border-ludo-on-page bg-ludo-on-page/13 px-[11.5px] py-[9.5px]"
                       : "border border-ludo-row-line bg-ludo-row px-3 py-2.5"
                   }`}
+                  style={{ boxShadow: `inset 5px 0 0 ${colours(index).colour}` }}
                 >
+                  {/* As on the Leaderboard: the number, on a disc of its medal's colour for 1st to 3rd. Read out as
+                      the ordinal, "1st". */}
                   <span
-                    className={`w-[34px] flex-none font-ludo-display text-[17px] ${
-                      standing === 1 ? "text-ludo-accent-light" : ""
+                    className={`flex h-7 min-w-7 flex-none items-center justify-center rounded-full text-sm font-bold ${
+                      medal ? `${medal} px-1 text-ludo-ink` : "text-ludo-on-page-muted"
                     }`}
                   >
-                    {standing !== null && resultMessages.standing(standing)}
+                    {standing !== null && (
+                      <>
+                        <span aria-hidden>{standing.toLocaleString("en")}</span>
+                        <span className="sr-only">{resultMessages.standing(standing)}</span>
+                      </>
+                    )}
                   </span>
                   <PlayerAvatar
                     player={{ seat: index }}
+                    cosmetics={seat.cosmetics}
                     playerName={playerName ?? ""}
-                    colours={colours(index)}
                     signedIn={signedIn}
                     aiPlayer={aiPlayer}
                     isOwn={isViewer}
@@ -154,6 +171,7 @@ export default function ResultScreen({ mode, board, earnings, payout, onBackToSt
                       }`}
                     >
                       {playerName}
+                      <span className="sr-only">{resultMessages.seatColour(seatsClockwise(viewer, index))}</span>
                     </span>
                     {line && (
                       <span

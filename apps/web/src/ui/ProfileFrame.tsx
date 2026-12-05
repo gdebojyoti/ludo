@@ -29,15 +29,11 @@ const artOf = (cosmeticId: string | null | undefined) => {
   return cosmeticId && Object.hasOwn(frames, cosmeticId) ? frames[cosmeticId] : undefined;
 };
 
-/**
- * Classes for an avatar in this Profile frame, added to its own: square, with no border, nine tenths of the box it shares
- * with the frame, so the frame covers its edges. None for no frame, or one with no art, so the avatar stays round.
- */
-export const framedAvatarLook = (cosmeticId: string | null | undefined) => {
-  return artOf(cosmeticId) ? "size-[90%]! rounded-none! border-none!" : "";
-};
+/** Whether the Profile frame with this id is drawn: false for none, or one with no art, such as one dropped since. */
+export const hasFrameArt = (cosmeticId: string | null | undefined) => artOf(cosmeticId) !== undefined;
 
-// A Profile frame, laid over the edge of the avatar it frames, filling the box they share, at its scale. Decorative.
+// A Profile frame, filling the box it's laid in, at its scale: FramedAvatar.tsx lays it over an avatar's edges.
+// Decorative.
 export default function ProfileFrame({ cosmeticId }: Props) {
   const art = artOf(cosmeticId);
   return art && (

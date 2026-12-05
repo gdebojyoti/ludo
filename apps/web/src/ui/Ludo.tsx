@@ -135,6 +135,8 @@ export default function Ludo() {
         key={game === undefined ? "waiting" : "ready"}
         waiting={game === undefined}
         playerName={shownName}
+        avatar={account?.equippedAvatar ?? null}
+        profileFrame={account?.equippedProfileFrame ?? null}
         signedIn={signedIn}
         balance={knownBalance}
         disabled={busy}

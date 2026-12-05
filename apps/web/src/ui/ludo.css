@@ -187,6 +187,10 @@
     --ludo-seat-text-2: #3b1218;
     --ludo-seat-text-3: #fff8e8;
     --ludo-seat-empty: #eadbb9;
+    /* Every avatar outside a Seat's colour, and its initial: violet, a shade lighter in Christmas, to stand out on
+       navy. */
+    --ludo-avatar: #6a4c93;
+    --ludo-avatar-text: #fff8e8;
     /* The inner ring on a Token, over its Seat's colour. */
     --ludo-token-ring: rgb(255 248 232 / 0.75);
     --ludo-die-shadow: 0 6px 14px rgb(0 0 0 / 0.4);
@@ -240,6 +244,8 @@
     --ludo-seat-text-2: #0e1c36;
     --ludo-seat-text-3: #ffffff;
     --ludo-seat-empty: #dce6f3;
+    --ludo-avatar: #7458b8;
+    --ludo-avatar-text: #ffffff;
     --ludo-token-ring: rgb(255 255 255 / 0.62);
     --ludo-die-shadow: 0 5px 0 #06101f;
     --ludo-backdrop: rgb(4 10 22 / 0.74);
