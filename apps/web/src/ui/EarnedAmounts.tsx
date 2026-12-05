@@ -5,13 +5,11 @@ import XpIcon from "./XpIcon";
 
 interface Props {
   earned: Prize;
-  /** On a light card, rather than on the page. */
-  onCard?: boolean;
 }
 
 // The Coins and XP the viewer earned from a Game, or would have, large, on the Result screen. Coins only when there
 // are some, as a Game against only AI Players and One Kill Win's other Players pay none, and the same for XP.
-export default function EarnedAmounts({ earned: { coins, xp }, onCard = false }: Props) {
+export default function EarnedAmounts({ earned: { coins, xp } }: Props) {
   if (coins === 0 && xp === 0) {
     return <p className="m-0 font-ludo-display text-2xl leading-tight">{resultMessages.nothingEarned}</p>;
   }
@@ -25,7 +23,7 @@ export default function EarnedAmounts({ earned: { coins, xp }, onCard = false }:
         </span>
       )}
       {xp > 0 && (
-        <span className={`inline-flex items-center gap-[5px] ${onCard ? "" : "text-ludo-accent-light"}`}>
+        <span className="inline-flex items-center gap-[5px]">
           <XpIcon size={22} />
           {resultMessages.xpEarned(xp)}
         </span>
