@@ -59,12 +59,13 @@ export const economyConfig: EconomyConfig = {
     placeholderMidnight: { name: "Placeholder Midnight", slot: "theme", price: 300 },
     placeholderMarble: { name: "Placeholder Marble", slot: "tokenFinish", price: null },
     placeholderYellowFrame: { name: "Placeholder Yellow Frame", slot: "profileFrame", price: null },
+    placeholderWotChristmasFrame: { name: "Placeholder Xmas Frame", slot: "profileFrame", price: null },
     placeholderNeonFrame: { name: "Placeholder Neon Frame", slot: "profileFrame", price: null },
     placeholderNeonBreakoutFrame: { name: "Placeholder Breakout Frame", slot: "profileFrame", price: null },
   },
   // Placeholders too, until the rewards are decided. Only a Cosmetic with no price can be one.
   levelRewards: {
-    3: ["placeholderYellowFrame"],
+    3: ["placeholderYellowFrame", "placeholderWotChristmasFrame"],
     4: ["placeholderNeonFrame"],
     5: ["placeholderMarble"],
     15: ["placeholderNeonBreakoutFrame"],
