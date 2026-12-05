@@ -1,4 +1,6 @@
-import yellowFrame from "../cosmetics/avatar frames/_test/backgrounds.gallery_mls_yellowframe.png";
+import yellowFrame from "../cosmetics/avatar frames/backgrounds.gallery/mls_yellowframe.png";
+import neonFrame from "../cosmetics/avatar frames/backgrounds.gallery/neon_sakura_hime.png";
+import neonBreakoutFrame from "../cosmetics/avatar frames/backgrounds.gallery/neon_breakout.png";
 
 interface Props {
   /** The Profile frame's id in the economy config; nothing is drawn for one with no art, such as one dropped since. */
@@ -9,6 +11,8 @@ interface Props {
 // research settles the catalogue (#63).
 const images: Record<string, string> = {
   placeholderYellowFrame: yellowFrame,
+  placeholderNeonFrame: neonFrame,
+  placeholderNeonBreakoutFrame: neonBreakoutFrame,
 };
 
 /** The art of the Profile frame with this id, or undefined for none, or one with no art, such as one dropped since. */
