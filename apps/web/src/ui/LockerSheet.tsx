@@ -8,6 +8,7 @@ import Coin from "./Coin";
 import { closeOnScrimTap } from "./dialog";
 import { nameOf, ownedIn, toGetIn, wornIn, type ItemToGet, type LockerPart, type OwnedItem } from "./locker";
 import { lockerMessages } from "./messages";
+import Token, { tokenLook } from "./Token";
 
 interface Props {
   /** For the row that opens it to call showModal() on. */
@@ -97,6 +98,8 @@ export default function LockerSheet({ ref, part, playerName, locker, onWear }: P
             <FramedAvatar playerName={playerName} avatar={avatar} profileFrame={id} className="size-10 text-base" />
           </span>
         );
+      case "tokenFinish":
+        return <Token look={tokenLook(0, id)} className="size-10" />;
     }
   };
 

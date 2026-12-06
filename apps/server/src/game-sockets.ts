@@ -23,10 +23,10 @@ import type { PlayerAccount, PlayerData } from "./identity.js";
 import type { Profiles } from "./profiles.js";
 import { toSnapshot, type PlayersNow } from "./snapshot.js";
 
-// The Slots sent again on the Account as they're equipped, only ever to its own tabs: its Theme, and its Avatar and
-// Profile frame, for its own Player's avatar outside a Game. And those shown again to everyone in a Game with it. A new
-// Slot is in neither until it's added.
-const sentOnAccount: Slot[] = ["theme", "avatar", "profileFrame"];
+// The Slots sent again on the Account as they're equipped, only ever to its own tabs: its Avatar and Profile frame, for
+// its own Player's avatar outside a Game. And those shown again to everyone in a Game with it. A new Slot is in neither
+// until it's added.
+const sentOnAccount: Slot[] = ["avatar", "profileFrame"];
 const shownInGames: Slot[] = ["avatar", "profileFrame", "tokenFinish"];
 
 export type GameIo = Server<ClientToServerEvents, ServerToClientEvents, object, PlayerData>;
@@ -51,7 +51,6 @@ export const handleGameSockets = (
     return {
       playerName,
       settings,
-      equippedTheme: cosmetics.themeOf(accountId),
       equippedAvatar: avatar ?? null,
       equippedProfileFrame: profileFrame ?? null,
     };
@@ -67,10 +66,7 @@ export const handleGameSockets = (
     io.to(accountRoom(account.accountId)).emit("account", toAccountSnapshot(account, settings));
   });
 
-  /**
-   * Sends the Account to every tab signed in to it, on every browser, once its Theme, Avatar or Profile frame has
-   * changed.
-   */
+  /** Sends the Account to every tab signed in to it, on every browser, once its Avatar or Profile frame has changed. */
   const sendAccount = oneAtATime(async (account: PlayerAccount) => {
     const settings = await findSettings(account.accountId);
     io.to(accountRoom(account.accountId)).emit("account", toAccountSnapshot(account, settings));
@@ -192,8 +188,6 @@ export const handleGameSockets = (
       if (!account) return reply({ ok: false, reason: "notSignedIn" });
       const settingsChange = settingsChangeIn(changed);
       if (!settingsChange) return reply({ ok: false, reason: "invalidSettings" });
-      // The latest change wins, so choosing one of the free themes takes off a Theme that's equipped.
-      if (settingsChange.theme !== undefined) await cosmetics.equip(account.accountId, "theme", null);
       await changeAccountSettings(account, settingsChange);
       reply({ ok: true });
     });

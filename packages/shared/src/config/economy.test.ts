@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 
 import { payout, type PlayerCount, type Prize } from "../economy.js";
 import { gameModes } from "../rules.js";
-import { isTheme } from "../settings.js";
 import { economyConfig } from "./economy.js";
 
 const playerCounts: PlayerCount[] = [2, 3, 4];
@@ -133,10 +132,6 @@ describe("the economy config", () => {
     const given = Object.values(economyConfig.levelRewards).flat();
 
     expect(new Set(given).size).toBe(given.length);
-  });
-
-  it("sells neither Christmas nor Heritage, which are free for every Player", () => {
-    expect(Object.keys(economyConfig.cosmetics).filter(isTheme)).toEqual([]);
   });
 
   it("resets the Coin cap at 00:00 IST, 5 hours 30 minutes ahead of UTC (ADR-0012)", () => {

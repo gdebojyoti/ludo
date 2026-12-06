@@ -10,8 +10,8 @@ import {
 // What the Locker (#86) shows: the Profile's "Customise your look", with a row for each part of the Player's look they
 // can change, and a sheet for each row, listing what they have, and the first few of what they could get.
 
-/** The parts of a Player's look they can change: their Title (ADR-0019), and the Cosmetics in two Slots. */
-export const lockerParts = ["title", "avatar", "profileFrame"] as const;
+/** The parts of a Player's look they can change: their Title (ADR-0019), and the Cosmetics in each Slot. */
+export const lockerParts = ["title", "avatar", "profileFrame", "tokenFinish"] as const;
 
 export type LockerPart = (typeof lockerParts)[number];
 

@@ -185,9 +185,19 @@ const earnedBy = ({ name, condition }: AchievementConfig) => {
 
 export const lockerMessages = {
   heading: "Customise your look",
-  parts: { title: "Title", avatar: "Avatar", profileFrame: "Profile frame" } satisfies Record<LockerPart, string>,
+  parts: {
+    title: "Title",
+    avatar: "Avatar",
+    profileFrame: "Profile frame",
+    tokenFinish: "Token finish",
+  } satisfies Record<LockerPart, string>,
   // Each part's default, which every Player has.
-  defaults: { title: "No title", avatar: "Your initial", profileFrame: "No frame" } satisfies Record<LockerPart, string>,
+  defaults: {
+    title: "No title",
+    avatar: "Your initial",
+    profileFrame: "No frame",
+    tokenFinish: "No finish",
+  } satisfies Record<LockerPart, string>,
   yours: "Yours",
   moreToGet: "More to get",
   equipped: "Equipped",
@@ -212,6 +222,7 @@ export const lockerMessages = {
     title: "Remove title",
     avatar: "Use your initial",
     profileFrame: "Remove frame",
+    tokenFinish: "Remove finish",
   } satisfies Record<LockerPart, string>,
   // Disabled, for something locked behind a Level. For an Achievement, it says what earns it.
   reachLevel: (level: number) => `Reach Level ${level}`,

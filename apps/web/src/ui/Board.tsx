@@ -18,6 +18,7 @@ import MovingToken from "./MovingToken";
 import { boardMessages } from "./messages";
 import { slideStyle } from "./motion";
 import { emptySeatColour, seatView, type Cell } from "./seatView";
+import Token, { tokenLook } from "./Token";
 import type { TokenMoving } from "./useBoardPlayback";
 
 interface Props {
@@ -191,6 +192,7 @@ export default function Board({ mode, board, disabled, onMove, moving, returning
   const usesHome = tokensReachHome(mode);
   const fromViewer = (seat: Seat) => seatsClockwise(viewer, seat);
   const colourOf = (seat: Seat) => seatViewOf(board, seat).colour;
+  const lookOf = (seat: Seat) => tokenLook(fromViewer(seat), board.seats[seat]?.cosmetics.tokenFinish);
   const isMoving = (placed: SeatToken) => moving !== undefined && isSameToken(placed, moving);
   const isReturning = (placed: SeatToken) => returning?.some((other) => isSameToken(placed, other)) ?? false;
   // Nothing can be picked while a Token is Moving.
@@ -222,11 +224,7 @@ export default function Board({ mode, board, disabled, onMove, moving, returning
   };
 
   const tokenSpan = (placed: SeatToken, index: number) => (
-    <span
-      key={index}
-      className={`ludo-token ${isMovable(placed) ? "ludo-token-movable" : ""}`}
-      style={{ backgroundColor: colourOf(placed.seat) }}
-    />
+    <Token key={index} look={lookOf(placed.seat)} className={isMovable(placed) ? "ludo-token-movable" : ""} />
   );
 
   // 1 Token full size; 2 to 4 smaller, together; 5 or more as a count, ringed in each Seat's share.
@@ -388,9 +386,10 @@ export default function Board({ mode, board, disabled, onMove, moving, returning
     const style = {
       ...slideStyle(from, yardSlotCentre(seatView(fromViewer(seat)).yardCorner, token)),
       animationDuration: `${captureReturnFor}ms`,
-      backgroundColor: colourOf(seat),
     };
-    return <span key={`${seat}-${token}`} className="ludo-token ludo-token-returning" style={style} aria-hidden />;
+    return (
+      <Token key={`${seat}-${token}`} look={lookOf(seat)} className="ludo-token-returning" style={style} aria-hidden />
+    );
   };
 
   return (
@@ -424,10 +423,10 @@ export default function Board({ mode, board, disabled, onMove, moving, returning
           (homeSpots[count] ?? []).map(([across, inFromEdge], index) => {
             const [x, y] = (homeSpotTurns[turns] as (typeof homeSpotTurns)[number])(across, inFromEdge);
             return (
-              <span
+              <Token
                 key={`${seat}-${index}`}
-                className="ludo-token"
-                style={{ left: homePercent(x), top: homePercent(y), backgroundColor: colourOf(seat) }}
+                look={lookOf(seat)}
+                style={{ left: homePercent(x), top: homePercent(y) }}
               />
             );
           }),
@@ -439,7 +438,7 @@ export default function Board({ mode, board, disabled, onMove, moving, returning
           // Where it starts, too, so a Token that Moves again before it's arrived starts its new path afresh.
           key={`${moving.seat}-${moving.token}-${movingFrom.join()}`}
           path={path}
-          colour={colourOf(moving.seat)}
+          look={lookOf(moving.seat)}
           onArrived={onArrived}
         />
       )}

@@ -45,19 +45,18 @@ export const economyConfig: EconomyConfig = {
   // each Level after.
   levelCurve: { base: 100, growth: 5 },
   // Placeholders until the Cosmetics research settles the catalogue (#63), with ids the real ones won't want, and names
-  // that say so. Those with no price can only be earned. The Locker lists them in this order. The art of the Avatars and
-  // Profile frames is in the web app's `AvatarArt.tsx` and `ProfileFrame.tsx`. The Avatars are from the Locker's design,
-  // Owl and Fox, named before they had any, drawn as a moon and a leaf. The Yellow Frame is one of the test frames (#113).
+  // that say so. Those with no price can only be earned. The Locker lists them in this order. The art of the Avatars,
+  // Profile frames and Token finishes is in the web app's `AvatarArt.tsx`, `ProfileFrame.tsx` and `TokenFinish.tsx`.
+  // The Avatars are from the Locker's design, Owl and Fox, named before they had any, drawn as a moon and a leaf. The
+  // Yellow Frame is one of the test frames (#113).
   cosmetics: {
-    placeholderGlitter: { name: "Placeholder Glitter", slot: "tokenFinish", price: 150 },
+    placeholderGlitter: { name: "Placeholder Glitter", slot: "tokenFinish", price: null },
     placeholderStripes: { name: "Placeholder Stripes", slot: "tokenFinish", price: 100 },
     placeholderOwl: { name: "Placeholder Moon", slot: "avatar", price: 100 },
     placeholderFox: { name: "Placeholder Leaf", slot: "avatar", price: null },
     placeholderSun: { name: "Placeholder Sun", slot: "avatar", price: 150 },
     placeholderStar: { name: "Placeholder Star", slot: "avatar", price: 250 },
     placeholderCrown: { name: "Placeholder Crown", slot: "avatar", price: 400 },
-    placeholderMidnight: { name: "Placeholder Midnight", slot: "theme", price: 300 },
-    placeholderMarble: { name: "Placeholder Marble", slot: "tokenFinish", price: null },
     placeholderYellowFrame: { name: "Placeholder Yellow Frame", slot: "profileFrame", price: null },
     placeholderWotChristmasFrame: { name: "Placeholder Xmas Frame", slot: "profileFrame", price: null },
     placeholderNeonFrame: { name: "Placeholder Neon Frame", slot: "profileFrame", price: null },
@@ -67,7 +66,7 @@ export const economyConfig: EconomyConfig = {
   levelRewards: {
     3: ["placeholderYellowFrame", "placeholderWotChristmasFrame", "placeholderFox"],
     4: ["placeholderNeonFrame"],
-    5: ["placeholderMarble"],
+    5: ["placeholderGlitter"],
     15: ["placeholderNeonBreakoutFrame"],
   },
 };

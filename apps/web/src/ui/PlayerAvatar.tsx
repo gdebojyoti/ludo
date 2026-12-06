@@ -1,5 +1,5 @@
 import { useRef, useState, type ComponentProps } from "react";
-import type { PlayerInGame, ShownCosmetics } from "@ludo/shared";
+import type { PlayerInGame, EquippedCosmetics } from "@ludo/shared";
 import FramedAvatar from "./FramedAvatar";
 import { playerSheetMessages } from "./messages";
 import PlayerSheet from "./PlayerSheet";
@@ -9,7 +9,7 @@ interface Props extends Omit<ComponentProps<typeof FramedAvatar>, "avatar" | "pr
   /** Which Player in the Game it is, for their sheet to ask the server for their Profile. */
   player: PlayerInGame;
   /** The Cosmetics their Account has equipped, of which it draws the Avatar and the Profile frame. */
-  cosmetics: ShownCosmetics;
+  cosmetics: EquippedCosmetics;
   /** Whether the Player is signed in to an Account, which decides what their sheet shows. */
   signedIn: boolean;
   /** Whether the Player is an AI Player, which does too. */

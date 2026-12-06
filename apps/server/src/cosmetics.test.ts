@@ -20,7 +20,6 @@ const economy: EconomyConfig = {
     stripes: { name: "Stripes", slot: "tokenFinish", price: 40 },
     owl: { name: "Owl", slot: "avatar", price: 30 },
     vines: { name: "Vines", slot: "profileFrame", price: 10 },
-    midnight: { name: "Midnight", slot: "theme", price: 20 },
     laurels: { name: "Laurels", slot: "profileFrame", price: null },
   },
   levelRewards: {},
@@ -29,7 +28,7 @@ const economy: EconomyConfig = {
 const morning = "2026-12-04T03:00:00.000Z";
 
 const emptyLocker: LockerSnapshot = {
-  owned: { tokenFinish: [], avatar: [], profileFrame: [], theme: [] },
+  owned: { tokenFinish: [], avatar: [], profileFrame: [] },
   equipped: {},
   titles: [],
   shownTitle: null,
@@ -244,9 +243,9 @@ describe("what the snapshot shows of Cosmetics", () => {
     }
   };
 
-  it("is each Player's equipped Token finish, Avatar and Profile frame, but no Theme, and none for a Guest", async () => {
+  it("is each Player's equipped Token finish, Avatar and Profile frame, and none for a Guest", async () => {
     const luna = await signedIn();
-    await equip(luna.tab, { avatar: "owl", profileFrame: "vines", theme: "midnight", tokenFinish: "stripes" });
+    await equip(luna.tab, { avatar: "owl", profileFrame: "vines", tokenFinish: "stripes" });
     const created = await luna.tab.createGame("Luna Lovegood");
     if (!created.ok || created.game.gameCode === null) throw new Error("The Game should be in the Lobby");
     const guest = await server.playerWithNoGame();
@@ -259,7 +258,6 @@ describe("what the snapshot shows of Cosmetics", () => {
     await guest.nextMessage();
     const started = await guest.nextMessage();
     expect(started.event === "game" && atSeats(started.game)).toEqual([shown, {}, {}, {}]);
-    expect(guest.received().join()).not.toContain("midnight");
     expect(guest.received().join()).not.toContain(luna.accountId);
   });
 
@@ -319,6 +317,23 @@ describe("what the snapshot shows of Cosmetics", () => {
     expect(created.ok && created.game.players.map(({ cosmetics }) => cosmetics)).toEqual([{}]);
   });
 
+  it("leaves out one kept in a Slot there no longer is, such as a Theme, as the Locker does", async () => {
+    const store = createMemoryAccountStore();
+    // As the database still has it for an Account that equipped a Theme before the Theme Slot was dropped.
+    const gone: Record<string, string> = { theme: "owl" };
+    const accounts: AccountStore = {
+      ...store,
+      findEquippedCosmetics: async (accountId) => ({ ...await store.findEquippedCosmetics(accountId), ...gone }),
+    };
+    await server.close();
+    server = await startServer({ economy, accounts });
+    const { tab } = await signedIn();
+
+    expect(await tab.locker()).toEqual({ ok: true, locker: emptyLocker });
+    const created = await tab.createGame("Luna Lovegood");
+    expect(created.ok && created.game.players.map(({ cosmetics }) => cosmetics)).toEqual([{}]);
+  });
+
   it("is none, for an Account that still plays signed in, if what it has equipped can't be read", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const store = createMemoryAccountStore();
@@ -365,42 +380,7 @@ describe("an Account's Avatar and Profile frame", () => {
   });
 });
 
-describe("an Account's Theme", () => {
-  it("is sent to every tab signed in to it, and as each connects, with its settings", async () => {
-    const { player, tab } = await signedIn();
-    await tab.changeSettings({ autoplay: true });
-    await tab.nextAccount();
-    await tab.buyCosmetic("midnight");
-
-    await tab.equipCosmetic("theme", "midnight");
-
-    const account = {
-      playerName: "Luna Lovegood",
-      settings: { autoplay: true },
-      equippedTheme: "midnight",
-      equippedAvatar: null,
-      equippedProfileFrame: null,
-    };
-    expect(await tab.nextAccount()).toEqual(account);
-    expect(await (await player.connect()).nextAccount()).toEqual(account);
-    await tab.changeSettings({ diceOnLeft: true });
-    expect(await tab.nextAccount()).toMatchObject({ settings: { diceOnLeft: true }, equippedTheme: "midnight" });
-    await tab.equipCosmetic("theme", null);
-    expect(await tab.nextAccount()).toMatchObject({ equippedTheme: null });
-  });
-
-  it("gives way to Christmas or Heritage, when one is chosen after it", async () => {
-    const { tab } = await signedIn();
-    await tab.buyCosmetic("midnight");
-    await tab.equipCosmetic("theme", "midnight");
-    await tab.nextAccount();
-
-    await tab.changeSettings({ theme: "heritage" });
-
-    expect(await tab.nextAccount()).toMatchObject({ settings: { theme: "heritage" }, equippedTheme: null });
-    expect(await equippedIn(tab)).toEqual({});
-  });
-
+describe("an Account's theme", () => {
   it("can be Christmas or Heritage with nothing bought", async () => {
     const { accountId, tab } = await signedIn();
 

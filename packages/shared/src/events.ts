@@ -1,6 +1,6 @@
 // The Socket.IO event contract between the web app and the server.
 // Both sides type their sockets with these, so a change here is checked on both.
-import type { EquippedCosmetics, ShownCosmetics, Slot } from "./cosmetics.js";
+import type { EquippedCosmetics, Slot } from "./cosmetics.js";
 import type { PayoutReason, Prize } from "./economy.js";
 import type { GameMode, Seat, SeatToken, TokenPosition } from "./rules.js";
 import type { Settings } from "./settings.js";
@@ -22,11 +22,6 @@ export interface AccountSnapshot {
    * out, so the browser keeps its own.
    */
   settings: Partial<Settings>;
-  /**
-   * The id of the Theme Cosmetic the Account has equipped, shown in place of the settings' theme; null for none. Only ever
-   * sent to the Account's own tabs.
-   */
-  equippedTheme: string | null;
   /** The id of the Avatar the Account has equipped, for its own Player's avatar outside a Game; null for none. */
   equippedAvatar: string | null;
   /** The id of the Profile frame the Account has equipped, likewise; null for none. */
@@ -208,7 +203,7 @@ export interface SnapshotPlayer {
    */
   title: string | null;
   /** The Cosmetics their Account has equipped, as it has them now; none for a Guest or an AI Player. */
-  cosmetics: ShownCosmetics;
+  cosmetics: EquippedCosmetics;
 }
 
 /** One of the Seats at the Board, as every Player sees it. */
@@ -235,7 +230,7 @@ export interface SnapshotSeat {
    * The Cosmetics the Seat's Player's Account has equipped, as it has them now, even if they Left it; none for a Guest, an
    * AI Player, or an empty Seat. The Token finish is drawn over the colour each viewer's screen gives the Seat (ADR-0011).
    */
-  cosmetics: ShownCosmetics;
+  cosmetics: EquippedCosmetics;
   /** Where each of the Seat's Tokens is. An empty Seat has none. */
   tokens: TokenPosition[];
   /**
@@ -287,8 +282,8 @@ export interface ProfileSnapshot {
   playerName: string | null;
   /** The name of the Title it shows (ADR-0019), which its Player picked. Null for none. */
   title: string | null;
-  /** The Cosmetics it has equipped, but never its Theme. */
-  cosmetics: ShownCosmetics;
+  /** The Cosmetics it has equipped. */
+  cosmetics: EquippedCosmetics;
   /** Its Level, from all the XP it has. */
   level: number;
   stats: Record<GameMode, ModeStats>;
@@ -317,8 +312,8 @@ export interface RivalSnapshot extends RecordAgainst {
 export interface OwnProfileSnapshot {
   /** The name of the Title it shows (ADR-0019), which its Player picked. Null for none. */
   title: string | null;
-  /** The Cosmetics it has equipped, as everyone sees them, so never its Theme. */
-  cosmetics: ShownCosmetics;
+  /** The Cosmetics it has equipped. */
+  cosmetics: EquippedCosmetics;
   stats: Record<GameMode, ModeStats>;
   /** The names of the Achievements it has earned, the newest first. */
   achievements: string[];
@@ -483,9 +478,9 @@ export interface ClientToServerEvents {
   move: (token: number, ack: (reply: Acknowledgement) => void) => void;
   /**
    * Keeps a change to some of the settings of the Account the browser is signed in to, the others as they were, and
-   * sends the Account, with its settings, to every tab signed in to it, on every browser, this one included. Choosing a
-   * theme takes off the Account's equipped Theme, if it has one. Refused if the browser isn't signed in, or the change
-   * isn't an object or gives a setting a value it can't have. Anything else in it is left out.
+   * sends the Account, with its settings, to every tab signed in to it, on every browser, this one included. Refused if
+   * the browser isn't signed in, or the change isn't an object or gives a setting a value it can't have. Anything else
+   * in it is left out.
    */
   changeSettings: (changed: Partial<Settings>, ack: (reply: Acknowledgement) => void) => void;
   /**
@@ -512,9 +507,9 @@ export interface ClientToServerEvents {
   buyCosmetic: (cosmeticId: string, ack: (reply: Acknowledgement) => void) => void;
   /**
    * Equips the Cosmetic with this id in its Slot, in place of any other, or with null goes back to the Slot's default.
-   * Everyone in an active Game with the Account is sent it again, or for a Theme, every tab signed in to the Account is
-   * sent the Account. Refused if the browser isn't signed in, there's no such Slot, or the Account owns no such Cosmetic
-   * for it.
+   * Everyone in an active Game with the Account is sent it again, and for an Avatar or a Profile frame, every tab
+   * signed in to the Account is sent the Account. Refused if the browser isn't signed in, there's no such Slot, or the
+   * Account owns no such Cosmetic for it.
    */
   equipCosmetic: (slot: Slot, cosmeticId: string | null, ack: (reply: Acknowledgement) => void) => void;
   /**
@@ -539,7 +534,7 @@ export interface ServerToClientEvents {
   noActiveGame: () => void;
   /**
    * The Account the browser is signed in to, or null for a Guest, sent as soon as the tab connects, before its Game, and
-   * again whenever the Account's settings or its Theme change, on any browser.
+   * again whenever the Account's settings, Avatar or Profile frame change, on any browser.
    */
   account: (account: AccountSnapshot | null) => void;
   /**

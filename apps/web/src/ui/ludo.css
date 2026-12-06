@@ -624,6 +624,15 @@
     border-radius: 50%;
   }
 
+  /* A Token finish (TokenFinish.tsx), filling the Token inside its border, under its inner ring. */
+  .ludo-token-finish {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    clip-path: circle(50%);
+  }
+
   /* 2 to 4 Tokens in one Cell: smaller, in a diagonal pair, a triangle, or a square. */
   .ludo-stack {
     position: absolute;
