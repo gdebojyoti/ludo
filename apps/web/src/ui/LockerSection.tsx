@@ -7,6 +7,7 @@ import { lockerParts, nameOf, wearing, wornIn, type LockerPart } from "./locker"
 import LockerSheet from "./LockerSheet";
 import { lockerMessages } from "./messages";
 import { ProfilesContext } from "./profiles";
+import Token, { tokenLook } from "./Token";
 
 interface Props {
   playerName: string;
@@ -64,6 +65,8 @@ export default function LockerSection({ playerName, locker, onChange }: Props) {
           </span>
         );
       }
+      case "tokenFinish":
+        return <Token look={tokenLook(0, wornIn("tokenFinish", locker))} className="size-7" />;
     }
   };
 

@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useState } from "react";
 import { stepEvery } from "@ludo/shared";
 import { slideStyle } from "./motion";
 import type { Cell } from "./seatView";
+import Token, { type TokenLook } from "./Token";
 
 interface Props {
   /**
@@ -9,7 +10,7 @@ interface Props {
    * grid's Cells, such as a slot in a Yard, are fractions of a Cell.
    */
   path: Cell[];
-  colour: string;
+  look: TokenLook;
   /** Called once the Token has reached the end of its path. */
   onArrived: () => void;
 }
@@ -19,7 +20,7 @@ interface Props {
  * Each step sets the Token where it's going and slides it in from where it was, so nothing depends on it staying
  * mounted. The slide alternates between two identical animations, so a new step always restarts it.
  */
-export default function MovingToken({ path, colour, onArrived }: Props) {
+export default function MovingToken({ path, look, onArrived }: Props) {
   const [step, setStep] = useState(1);
   const arrive = useEffectEvent(onArrived);
 
@@ -34,7 +35,6 @@ export default function MovingToken({ path, colour, onArrived }: Props) {
   const style = {
     ...slideStyle(from, to),
     animationName: step % 2 ? "ludo-step-a" : "ludo-step-b",
-    backgroundColor: colour,
   };
-  return <span className="ludo-token ludo-token-moving" style={style} aria-hidden />;
+  return <Token look={look} className="ludo-token-moving" style={style} aria-hidden />;
 }

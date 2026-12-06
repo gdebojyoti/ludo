@@ -86,14 +86,13 @@ const withCosmetics: EconomyConfig = {
   cosmetics: {
     owl: { name: "Owl", slot: "avatar", price: 10 },
     vines: { name: "Vines", slot: "profileFrame", price: 10 },
-    midnight: { name: "Midnight", slot: "theme", price: 10 },
   },
   levelRewards: {},
 };
 
 /** The tab's Account buys and equips everything in that catalogue. */
 const equipAll = async (tab: Connection) => {
-  for (const [slot, cosmeticId] of [["avatar", "owl"], ["profileFrame", "vines"], ["theme", "midnight"]] as const) {
+  for (const [slot, cosmeticId] of [["avatar", "owl"], ["profileFrame", "vines"]] as const) {
     await tab.buyCosmetic(cosmeticId);
     expect(await tab.equipCosmetic(slot, cosmeticId)).toEqual({ ok: true });
   }
@@ -350,7 +349,7 @@ describe("a Rival's Profile, opened from the viewer's own", () => {
 });
 
 describe("the Cosmetics on an Account's Profile", () => {
-  it("are those it has equipped, as anyone sees it and as its own, but no Theme", async () => {
+  it("are those it has equipped, as anyone sees it and as its own", async () => {
     await server.close();
     server = await startServer({ economy: withCosmetics });
     const luna = signedIn("Luna Lovegood");

@@ -2,7 +2,7 @@
 // as each has its price there (ADR-0012). A Title isn't a Cosmetic (ADR-0019).
 
 /** The Slots an Account equips a Cosmetic in, one at a time. */
-export const slots = ["tokenFinish", "avatar", "profileFrame", "theme"] as const;
+export const slots = ["tokenFinish", "avatar", "profileFrame"] as const;
 
 export type Slot = (typeof slots)[number];
 
@@ -18,9 +18,6 @@ export interface CosmeticConfig {
 
 /** The Cosmetic an Account has equipped in each Slot, by its id. A Slot left at its default is left out. */
 export type EquippedCosmetics = Partial<Record<Slot, string>>;
-
-/** The equipped Cosmetics every Player sees: all but a Theme, which only ever changes its own Player's screen. */
-export type ShownCosmetics = Omit<EquippedCosmetics, "theme">;
 
 /** Whether the value is one of the Slots. */
 export const isSlot = (value: unknown): value is Slot => slots.some((slot) => slot === value);

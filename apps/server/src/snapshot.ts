@@ -6,7 +6,7 @@ import {
   type EarningsSnapshot,
   type SeatEarnings,
   type GameSnapshot,
-  type ShownCosmetics,
+  type EquippedCosmetics,
   type SnapshotBoard,
   type SnapshotPlayer,
   type SnapshotSeat,
@@ -20,7 +20,7 @@ export interface PlayersNow {
   /** Whether the Player with this player ID is Away, with no tab connected. */
   isAway: (playerId: string) => boolean;
   /** The Cosmetics the Account with this ID has equipped, as every Player sees them; none without an Account. */
-  cosmeticsOf: (accountId: string | null) => ShownCosmetics;
+  cosmeticsOf: (accountId: string | null) => EquippedCosmetics;
 }
 
 /**

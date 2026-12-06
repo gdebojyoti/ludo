@@ -8,7 +8,6 @@ import {
   type EconomyConfig,
   type EquippedCosmetics,
   type LockerSnapshot,
-  type ShownCosmetics,
   type Slot,
 } from "@ludo/shared";
 
@@ -62,25 +61,24 @@ export const createCosmetics = (
     }
   };
 
-  /** What's equipped, without any Cosmetic since dropped from the catalogue. */
+  /**
+   * What's equipped, without any Cosmetic since dropped from the catalogue, or kept in a Slot that's gone, such as
+   * the Theme Slot, dropped from #131.
+   */
   const inCatalogue = (equipped: EquippedCosmetics): EquippedCosmetics => {
-    return Object.fromEntries(Object.entries(equipped).filter(([, cosmeticId]) => findCosmetic(cosmeticId)));
-  };
-
-  /** What every Player sees of what's equipped. */
-  const shownOf = (equipped: EquippedCosmetics): ShownCosmetics => {
-    const { theme: _, ...shown } = inCatalogue(equipped);
-    return shown;
+    return Object.fromEntries(Object.entries(equipped).filter(([slot, cosmeticId]) => {
+      return findCosmetic(cosmeticId)?.slot === slot;
+    }));
   };
 
   /** What every Player sees the Account has equipped: none for a Guest or an AI Player, who has no Account. */
-  const shownBy = (accountId: string | null): ShownCosmetics => {
-    return accountId === null ? {} : shownOf(equippedBy.get(accountId) ?? {});
+  const shownBy = (accountId: string | null): EquippedCosmetics => {
+    return accountId === null ? {} : inCatalogue(equippedBy.get(accountId) ?? {});
   };
 
   /** The same, but read from the store, for an Account that may not have connected since the server started. */
-  const findShownBy = async (accountId: string): Promise<ShownCosmetics> => {
-    return shownOf(await accounts.findEquippedCosmetics(accountId));
+  const findShownBy = async (accountId: string): Promise<EquippedCosmetics> => {
+    return inCatalogue(await accounts.findEquippedCosmetics(accountId));
   };
 
   /**
@@ -93,11 +91,6 @@ export const createCosmetics = (
       const kept = inCatalogue(equipped);
       return Object.keys(kept).length > 0 ? [[accountId, kept]] : [];
     }));
-  };
-
-  /** The Theme the Account has equipped, only for its own Player, or null for none. */
-  const themeOf = (accountId: string): string | null => {
-    return inCatalogue(equippedBy.get(accountId) ?? {}).theme ?? null;
   };
 
   /** The Cosmetics the Account owns, and has equipped, and the Titles it holds, and shows. */
@@ -150,7 +143,7 @@ export const createCosmetics = (
     return { ok: true };
   });
 
-  return { load, grantLevelRewards, shownBy, findShownBy, findLooks, themeOf, lockerOf, buy, equip, showTitle };
+  return { load, grantLevelRewards, shownBy, findShownBy, findLooks, lockerOf, buy, equip, showTitle };
 };
 
 export type Cosmetics = ReturnType<typeof createCosmetics>;
