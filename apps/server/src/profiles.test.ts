@@ -104,6 +104,9 @@ const newLevel = levelOf(economyConfig.signUpBonus.xp, economyConfig).level;
 
 const none: ModeStats = { played: 0, won: 0, captures: 0, tokensHome: 0 };
 
+/** A Rival's look when their Account has equipped no Avatar and no Profile frame. */
+const noLooks = { avatar: null, profileFrame: null };
+
 describe("a Player's Profile, opened from their Player in the viewer's Game", () => {
   it("has the Account's Level, its stats in each Game mode, and the viewer's record against it", async () => {
     const luna = signedIn("Luna Lovegood");
@@ -227,12 +230,56 @@ describe("an Account's own Profile", () => {
         stats: { classic: { ...none, played: 4, won: 2 }, oneKillWin: { ...none, played: 1, won: 1 } },
         achievements: [],
         rivals: [
-          { playerName: "Ginny Weasley", profileRef: expect.any(String), wins: 1, losses: 1 },
-          { playerName: "Cho Chang", profileRef: expect.any(String), wins: 0, losses: 1 },
-          { playerName: "Hermione Granger", profileRef: expect.any(String), wins: 1, losses: 0 },
+          { playerName: "Ginny Weasley", ...noLooks, profileRef: expect.any(String), wins: 1, losses: 1 },
+          { playerName: "Cho Chang", ...noLooks, profileRef: expect.any(String), wins: 0, losses: 1 },
+          { playerName: "Hermione Granger", ...noLooks, profileRef: expect.any(String), wins: 1, losses: 0 },
         ],
       },
     });
+  });
+
+  it("has each Rival's equipped Avatar and Profile frame, read at once, none dropped from the catalogue", async () => {
+    const accounts = createMemoryAccountStore();
+    const stores = { accounts, gameResults: createMemoryGameResultStore() };
+    let looksRead = 0;
+    const findLooks = accounts.findLooks;
+    accounts.findLooks = (accountIds) => {
+      looksRead++;
+      return findLooks(accountIds);
+    };
+    const restart = async (cosmetics = withCosmetics.cosmetics) => {
+      await server.close();
+      server = await startServer({ economy: { ...withCosmetics, cosmetics }, ...stores });
+    };
+    await restart();
+    const luna = server.createPlayer();
+    const lunaId = luna.signIn({ name: "Luna Lovegood" });
+    const ginny = signedIn("Ginny Weasley");
+    const cho = signedIn("Cho Chang");
+    const hermione = signedIn("Hermione Granger");
+    await equipAll(await server.playerWithNoGame(ginny));
+    const choTab = await server.playerWithNoGame(cho);
+    await choTab.buyCosmetic("vines");
+    expect(await choTab.equipCosmetic("profileFrame", "vines")).toEqual({ ok: true });
+    // The most Games together first.
+    for (let game = 0; game < 3; game++) await playedGame([luna, ginny], 0);
+    for (let game = 0; game < 2; game++) await playedGame([luna, cho], 0);
+    await playedGame([luna, hermione], 0);
+    looksRead = 0;
+
+    const { rivals } = await ownProfileSeenBy(await server.playerWithNoGame(luna));
+
+    expect(rivals.map(({ avatar, profileFrame }) => [avatar, profileFrame]))
+      .toEqual([["owl", "vines"], [null, "vines"], [null, null]]);
+    expect(looksRead).toBe(1);
+
+    // Once the owl and the vines are dropped from the catalogue.
+    await restart({});
+    const lunaAgain = server.createPlayer();
+    lunaAgain.signIn({ accountId: lunaId, name: "Luna Lovegood" });
+    const dropped = await ownProfileSeenBy(await server.playerWithNoGame(lunaAgain));
+    expect(dropped.rivals.map(({ avatar, profileFrame }) => [avatar, profileFrame]))
+      .toEqual([[null, null], [null, null], [null, null]]);
   });
 
   it(`lists at most ${maxRivals} Rivals`, async () => {

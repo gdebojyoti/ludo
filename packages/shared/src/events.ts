@@ -302,6 +302,10 @@ export interface ProfileSnapshot {
 export interface RivalSnapshot extends RecordAgainst {
   /** Its Player name, its Google name; null if that has nothing in it to show. */
   playerName: string | null;
+  /** The Avatar it has equipped, by its id in the economy config; null for the default. */
+  avatar: string | null;
+  /** The Profile frame it has equipped, by its id in the economy config; null for none. */
+  profileFrame: string | null;
   /** What its Profile is opened by, with `playerProfile`. Null if Ludo has no record of seeing the Account. */
   profileRef: string | null;
 }
