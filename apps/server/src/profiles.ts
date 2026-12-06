@@ -63,7 +63,7 @@ export const createProfiles = (
     };
   };
 
-  /** The Account's own Profile, with its Rivals, each by its Player name. */
+  /** The Account's own Profile, with its Rivals, each by its Player name, with the Avatar and Profile frame it wears. */
   const ownProfile = async (accountId: string): Promise<OwnProfileSnapshot> => {
     const [titleId, shown, stats, earned, rivals] = await Promise.all([
       accounts.findShownTitle(accountId),
@@ -73,15 +73,25 @@ export const createProfiles = (
       results.findRivals(accountId, maxRivals),
     ]);
     const rivalIds = rivals.map((rival) => rival.accountId);
-    const [names, profileRefs] = await Promise.all([findAccountNames(rivalIds), accounts.findProfileRefs(rivalIds)]);
+    const [names, profileRefs, looks] = await Promise.all([
+      findAccountNames(rivalIds),
+      accounts.findProfileRefs(rivalIds),
+      cosmetics.findLooks(rivalIds),
+    ]);
     return {
       title: titleName(titleId),
       cosmetics: shown,
       stats,
       achievements: earned,
       rivals: rivals.map(({ accountId: rivalId, wins, losses }) => {
-        const profileRef = profileRefs.get(rivalId) ?? null;
-        return { playerName: playerNameOf(rivalId, names), profileRef, wins, losses };
+        return {
+          playerName: playerNameOf(rivalId, names),
+          avatar: looks.get(rivalId)?.avatar ?? null,
+          profileFrame: looks.get(rivalId)?.profileFrame ?? null,
+          profileRef: profileRefs.get(rivalId) ?? null,
+          wins,
+          losses,
+        };
       }),
     };
   };
