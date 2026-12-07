@@ -168,18 +168,22 @@ export const handleXsollaWebhooks = (app: Express, webhookSecret: string | null,
     if (type === "order_paid") {
       const accountId = asText(asObject(notification.user)?.external_id);
       const paymentId = asText(asObject(notification.order)?.invoice_id);
-      // Ludo's payment tokens are each for one item.
+      // An order lists what a bundle holds, such as the Coin currency in a Coin pack, as items of its own, beside the
+      // bundle. Ludo's payment tokens are each for one item, so the one item that's one of Ludo's packs is what's
+      // credited, and the rest is what it holds.
       const items = Array.isArray(notification.items) ? notification.items.map(asObject) : [];
-      const [item] = items;
+      const skus = items.map((item) => asText(item?.sku) ?? "missing");
+      const packItems = items.filter((item) => Object.hasOwn(packIdsBySku, asText(item?.sku) ?? ""));
+      const [item] = packItems;
       const sku = asText(item?.sku);
       // A whole number, which Xsolla may send as text.
       const quantity = Number(asText(item?.quantity));
-      const order = `order ${paymentId ?? "with no invoice_id"}, Account ${accountId ?? "missing"}, SKU ${sku ?? "missing"}`;
-      if (!accountId || !paymentId || items.length !== 1 || !sku || !Number.isInteger(quantity) || quantity < 1) {
-        log(type, `refused, INVALID_PARAMETER (${order}, ${items.length} items; ${shapeOf(notification)})`);
+      const order = `order ${paymentId ?? "with no invoice_id"}, Account ${accountId ?? "missing"}, SKUs ${skus.join(",")}`;
+      if (!accountId || !paymentId || packItems.length > 1 || (sku && (!Number.isInteger(quantity) || quantity < 1))) {
+        log(type, `refused, INVALID_PARAMETER (${order}, ${packItems.length} packs; ${shapeOf(notification)})`);
         return refuse(res, "INVALID_PARAMETER");
       }
-      const packId = Object.hasOwn(packIdsBySku, sku) ? packIdsBySku[sku] : undefined;
+      const packId = sku === undefined ? undefined : packIdsBySku[sku];
       const result = packId
         ? await payments.credit({ gateway: "xsolla", paymentId, accountId, packId, quantity })
         : "unknownPack";

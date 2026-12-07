@@ -243,6 +243,18 @@ describe("POST /payments/xsolla/webhook", () => {
     expect(await accounts.findBalance("luna-id")).toEqual({ coins: 1100, xp: 0 });
   });
 
+  it("credits a bundle once, leaving out the items it holds, which the order lists beside it", async () => {
+    const { sendWebhook } = await startServer();
+    const order = orderPaid(coinsSku, "1006");
+    // As Xsolla's sandbox sent it: the Coin currency the bundle holds, first.
+    const coin = { sku: "40a510d0-a627-4c2a-be20-df3bf0718837", type: "virtual_currency", quantity: 1000, amount: "0" };
+
+    const response = await sendWebhook({ ...order, items: [coin, ...order.items] });
+
+    expect(response.status).toBe(204);
+    expect(await purchasesOf("luna-id")).toEqual([expect.objectContaining({ coins: 1000, packId: "coins1000" })]);
+  });
+
   it("credits an order whose quantity Xsolla sends as text", async () => {
     const { sendWebhook } = await startServer();
     const order = orderPaid(coinsSku, "1005");
