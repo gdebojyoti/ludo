@@ -1,5 +1,6 @@
 import { readDevSettings, type DevSettings } from "./dev-settings.js";
 import { localSessionCookieName, productionSessionCookieName } from "./sessions.js";
+import { readXsollaSettings, type XsollaSettings } from "./xsolla.js";
 
 export interface Config {
   /** Port the server listens on. */
@@ -21,6 +22,8 @@ export interface Config {
   sessionCookieName: string;
   /** Settings that cause the earnings' edge cases on demand against a local server: all off on Render. */
   devSettings: DevSettings;
+  /** Ludo's project on Xsolla, the payment gateway (ADR-0021): null, and payments off, unless it's set. */
+  xsolla?: XsollaSettings | null;
 }
 
 export const readConfig = (env: NodeJS.ProcessEnv): Config => {
@@ -31,6 +34,7 @@ export const readConfig = (env: NodeJS.ProcessEnv): Config => {
     databaseUrl: readDatabaseUrl(env),
     sessionCookieName: env.RENDER === undefined ? localSessionCookieName : productionSessionCookieName,
     devSettings: readDevSettings(env),
+    xsolla: readXsollaSettings(env),
   };
 };
 

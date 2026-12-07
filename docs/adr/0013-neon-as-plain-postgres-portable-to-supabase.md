@@ -14,6 +14,6 @@ It's used as plain Postgres, so that moving to Supabase, or anywhere else, stays
 
 ## Consequences
 
-- The free tier keeps no backups beyond a 6-hour restore window, and the ledger will hold paid Coins. A nightly `pg_dump` of our own, to private storage, is set up before Razorpay goes live.
+- The free tier keeps no backups beyond a 6-hour restore window, and the ledger will hold paid Coins. A nightly `pg_dump` of our own, to private storage, is set up before real payments go live (ADR-0021).
 - Each server's connection pool closes idle connections, so Neon can stop and stays inside the free tier's 100 compute-hours a month.
 - The first query after a quiet spell waits a moment while Neon starts.

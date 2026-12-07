@@ -20,6 +20,7 @@ import Snowfall from "./Snowfall";
 import StartScreen from "./StartScreen";
 import { noticeMessages } from "./messages";
 import { loadPlayerName, newPlayerName } from "./playerName";
+import { purchaseReturnOnLoad, removePurchaseReturnFromAddress } from "./purchaseReturn";
 import { useGameServer } from "./useGameServer";
 import "./ludo.css";
 
@@ -54,15 +55,20 @@ export default function Ludo() {
   // The won Game's Board, once its last Move has played out, so its result can be shown.
   const [playedOutBoard, setPlayedOutBoard] = useState<SnapshotBoard>();
   const { theme } = useSettings();
-  // The tab open outside a Game. It's not in the address, which stays as it is.
-  const [tab, setTab] = useState<Tab>("play");
+  // The tab open outside a Game. It's not in the address, which stays as it is. Coming back from paying, it's the
+  // Store, where the Player bought from.
+  const [tab, setTab] = useState<Tab>(purchaseReturnOnLoad ? "store" : "play");
+  // How the payment the Player came back from went, said on the Store until they leave it.
+  const [purchaseReturn, setPurchaseReturn] = useState(purchaseReturnOnLoad);
 
   useEffect(() => {
     keepSessionAlive();
+    removePurchaseReturnFromAddress();
   }, []);
 
   const openTab = (opened: Tab) => {
     setTab(opened);
+    setPurchaseReturn(null);
     track("tab_open", { tab: opened });
   };
 
@@ -123,13 +129,16 @@ export default function Ludo() {
   };
 
   const tabScreen = () => {
-    const back = () => setTab("play");
+    const back = () => {
+      setTab("play");
+      setPurchaseReturn(null);
+    };
     if (tab === "settings") return <SettingsScreen signedIn={signedIn} onBack={back} />;
     if (tab === "profile") {
       return <ProfileScreen playerName={shownName} signedIn={signedIn} balance={knownBalance} onBack={back} />;
     }
     if (tab === "leaderboard") return <LeaderboardScreen signedIn={signedIn} onBack={back} />;
-    if (tab !== "play") return <ComingSoonScreen tab={tab} onBack={back} />;
+    if (tab !== "play") return <ComingSoonScreen tab={tab} purchaseReturn={purchaseReturn} onBack={back} />;
     return (
       <StartScreen
         key={game === undefined ? "waiting" : "ready"}
