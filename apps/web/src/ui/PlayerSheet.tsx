@@ -98,7 +98,7 @@ export default function PlayerSheet({
     if (!profile) {
       if (fetched.state === "failed") {
         return (
-          <p className="flex flex-col gap-1.5 text-sm leading-normal text-ludo-ink-muted">
+          <p className="text-sm leading-normal text-ludo-ink-muted">
             {profileMessages.failed}
           </p>
         );
