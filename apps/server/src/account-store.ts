@@ -29,7 +29,7 @@ export type Looks = Pick<EquippedCosmetics, "avatar" | "profileFrame">;
 export interface LedgerEntry {
   coins: number;
   xp: number;
-  source: "signUpBonus" | "game" | "achievement" | "cosmetic";
+  source: "signUpBonus" | "game" | "achievement" | "cosmetic" | "purchase";
   /** The ID of the Game it was earned in; null for anything but a Game. */
   gameId: string | null;
   /** Whether that Game was against humans; null for anything but a Game. */
@@ -38,6 +38,12 @@ export interface LedgerEntry {
   achievementId: string | null;
   /** The id of the Cosmetic it paid for, its Coins below zero; null for anything but a Cosmetic. */
   cosmeticId: string | null;
+  /** The payment gateway that took the money for a pack; null for anything but a purchase. */
+  gateway: string | null;
+  /** The gateway's own ID for that payment; null for anything but a purchase. */
+  paymentId: string | null;
+  /** The id of the pack bought; null for anything but a purchase. */
+  packId: string | null;
   /** When it was recorded, as an ISO 8601 time. */
   at: string;
 }
@@ -76,6 +82,20 @@ export interface OwnedCosmetic {
   level: number | null;
   /** When it came, as an ISO 8601 time. */
   at: string;
+}
+
+/** A pack bought with money, once its payment gateway has confirmed the payment (ADR-0021). */
+export interface Purchase {
+  accountId: string;
+  /** The gateway's name, such as `xsolla`. */
+  gateway: string;
+  /** The gateway's own ID for the payment. */
+  paymentId: string;
+  packId: string;
+  /** The Coins it gives. */
+  coins: number;
+  /** When it was confirmed. */
+  at: Date;
 }
 
 /** What buying a Cosmetic did: bought it, with the Account's balance after, or why not. */
@@ -123,6 +143,8 @@ export interface AccountStore {
    * Account not yet seen, only one says it's the first.
    */
   markSeen: (accountId: string, signUpBonus: Prize, economy: EconomyConfig, at: Date) => Promise<boolean>;
+  /** Whether Ludo has seen the Account. False for an ID no Account could have. */
+  hasSeen: (accountId: string) => Promise<boolean>;
   /** The settings the Account has changed, latest change to each winning. Those it never changed are left out. */
   findSettings: (accountId: string) => Promise<Partial<Settings>>;
   /** Keeps a change to some of the Account's settings, the others as they were, and returns them all. */
@@ -195,6 +217,12 @@ export interface AccountStore {
    * has too few Coins. Of two at the same moment, the second sees what the first left.
    */
   buyCosmetic: (accountId: string, cosmeticId: string, price: number, at: Date) => Promise<BuyCosmeticResult>;
+  /**
+   * Credits the Coins of a pack bought with money, outside the Coin cap, and returns the Account's balance after. A
+   * payment is credited only the first time its gateway confirms it, and null is returned for the others, even for two
+   * at the same moment.
+   */
+  creditPurchase: (purchase: Purchase) => Promise<Prize | null>;
   /** The Cosmetics the Account owns, the first it got first, with those since dropped from the config among them. */
   findOwnedCosmetics: (accountId: string) => Promise<OwnedCosmetic[]>;
   /** The Cosmetic the Account has equipped in each Slot, by its id. A Slot left at its default is left out. */
@@ -272,6 +300,7 @@ export const createMemoryAccountStore = (): MemoryAccountStore => {
       grantLevelRewards(accountId, economy, at);
       return true;
     },
+    hasSeen: async (accountId) => seen.has(accountId),
     findSettings: async (accountId) => ({ ...settings.get(accountId) }),
     changeSettings: async (accountId, changed) => {
       const changedSettings = { ...settings.get(accountId), ...changed };
@@ -390,6 +419,12 @@ export const createMemoryAccountStore = (): MemoryAccountStore => {
       cosmetics.push({ accountId, cosmeticId, source: "bought", level: null, at: at.toISOString() });
       return { result: "bought", balance: balanceOf(entriesOf(accountId)) };
     },
+    creditPurchase: async ({ accountId, gateway, paymentId, packId, coins, at }) => {
+      if (ledger.some((entry) => entry.gateway === gateway && entry.paymentId === paymentId)) return null;
+      const bought = { ...noSourceIds, gateway, paymentId, packId, at: at.toISOString() };
+      ledger.push({ accountId, coins, xp: 0, source: "purchase", ...bought });
+      return balanceOf(entriesOf(accountId));
+    },
     findOwnedCosmetics: async (accountId) => {
       return cosmetics
         .filter((cosmetic) => cosmetic.accountId === accountId)
@@ -416,7 +451,15 @@ export const createMemoryAccountStore = (): MemoryAccountStore => {
 };
 
 /** A ledger entry's ids of where it came from, all empty, for its own source to fill in. */
-const noSourceIds = { gameId: null, againstHumans: null, achievementId: null, cosmeticId: null };
+const noSourceIds = {
+  gameId: null,
+  againstHumans: null,
+  achievementId: null,
+  cosmeticId: null,
+  gateway: null,
+  paymentId: null,
+  packId: null,
+};
 
 /**
  * Whether the Leaderboard counts the ledger entry: XP from a Game against humans. A Game that paid only Coins isn't

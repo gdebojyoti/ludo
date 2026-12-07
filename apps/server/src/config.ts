@@ -1,6 +1,6 @@
 import { readDevSettings, type DevSettings } from "./dev-settings.js";
 import { localSessionCookieName, productionSessionCookieName } from "./sessions.js";
-import { readXsollaSettings, type XsollaSettings } from "./xsolla.js";
+import { readXsollaSettings, readXsollaWebhookSecret, type XsollaSettings } from "./xsolla.js";
 
 export interface Config {
   /** Port the server listens on. */
@@ -24,6 +24,8 @@ export interface Config {
   devSettings: DevSettings;
   /** Ludo's project on Xsolla, the payment gateway (ADR-0021): null, and payments off, unless it's set. */
   xsolla?: XsollaSettings | null;
+  /** The secret Xsolla signs its webhooks with: null, and its webhooks refused, unless it's set. */
+  xsollaWebhookSecret?: string | null;
 }
 
 export const readConfig = (env: NodeJS.ProcessEnv): Config => {
@@ -35,6 +37,7 @@ export const readConfig = (env: NodeJS.ProcessEnv): Config => {
     sessionCookieName: env.RENDER === undefined ? localSessionCookieName : productionSessionCookieName,
     devSettings: readDevSettings(env),
     xsolla: readXsollaSettings(env),
+    xsollaWebhookSecret: readXsollaWebhookSecret(env),
   };
 };
 

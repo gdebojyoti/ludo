@@ -69,4 +69,10 @@ export const economyConfig: EconomyConfig = {
     5: ["placeholderGlitter"],
     15: ["placeholderNeonBreakoutFrame"],
   },
+  // As Xsolla's sandbox catalog has them, until the packs are decided. The Supporter pack gives only its Coins until the
+  // rest of it is built (#79).
+  packs: {
+    coins1000: { name: "1000 Coins", coins: 1000 },
+    supporterPack: { name: "Supporter Pack", coins: 2000 },
+  },
 };

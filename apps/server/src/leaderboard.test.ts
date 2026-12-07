@@ -28,6 +28,7 @@ const economy: EconomyConfig = {
     vines: { name: "Vines", slot: "profileFrame", price: 10 },
   },
   levelRewards: {},
+  packs: {},
   levelCurve: { base: 200, growth: 0 },
 };
 

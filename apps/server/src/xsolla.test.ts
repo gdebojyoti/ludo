@@ -1,6 +1,10 @@
+import { createHash } from "node:crypto";
 import type { AddressInfo } from "node:net";
-import { afterEach, describe, expect, it } from "vitest";
 
+import { economyConfig, type EconomyConfig } from "@ludo/shared";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+
+import { createMemoryAccountStore, type AccountStore } from "./account-store.js";
 import { devSettingsOff } from "./dev-settings.js";
 import { createGameServer, type GameServer } from "./server.js";
 import { localSessionCookieName } from "./sessions.js";
@@ -10,7 +14,25 @@ const webOrigin = "http://localhost:8083";
 const xsolla: XsollaSettings = { projectId: "325103", apiKey: "test-key" };
 const sku = "test-item";
 
+const webhookSecret = "test-webhook-secret";
+const noon = "2026-12-08T06:30:00.000Z";
+
+// The packs the test catalog sells, and its SKUs for them.
+const economy: EconomyConfig = {
+  ...economyConfig,
+  levelRewards: {},
+  packs: { coins1000: { name: "1000 Coins", coins: 1000 }, supporterPack: { name: "Supporter Pack", coins: 2000 } },
+};
+const coinsSku = "4de848e8-b26a-48d4-9dfb-884bb476e6e3";
+const supporterSku = "bb522477-e8a2-4582-8e12-f76fe953f5ba";
+
 let server: GameServer | undefined;
+let accounts: AccountStore;
+
+beforeEach(async () => {
+  accounts = createMemoryAccountStore();
+  await accounts.markSeen("luna-id", { coins: 100, xp: 0 }, economy, new Date(noon));
+});
 
 afterEach(async () => {
   await server?.io.close();
@@ -23,8 +45,15 @@ interface XsollaCall {
   body: Record<string, unknown>;
 }
 
-/** A server with Luna's Session, whose calls to Xsolla answer with a token, or fail, and are kept to be checked. */
-const startServer = async (settings: XsollaSettings | null = xsolla, xsollaStatus = 201) => {
+/**
+ * A server with Luna's Session, whose calls to Xsolla answer with a token, or fail, and are kept to be checked, and which
+ * checks Xsolla's webhooks with the test secret, unless it's given none.
+ */
+const startServer = async (
+  settings: XsollaSettings | null = xsolla,
+  xsollaStatus = 201,
+  secret: string | null = webhookSecret,
+) => {
   const calls: XsollaCall[] = [];
   const callXsolla: CallXsolla = async (url, init) => {
     calls.push({
@@ -44,9 +73,13 @@ const startServer = async (settings: XsollaSettings | null = xsolla, xsollaStatu
     sessionCookieName: localSessionCookieName,
     devSettings: devSettingsOff,
     xsolla: settings,
+    xsollaWebhookSecret: secret,
   }, {
     checkSession: async (token) => (token === "luna-session" ? { accountId: "luna-id", name: "Luna" } : undefined),
     callXsolla,
+    accounts,
+    economy,
+    now: () => new Date(noon),
   });
   await new Promise<void>((resolve) => server?.httpServer.listen(0, resolve));
   const { port } = server.httpServer.address() as AddressInfo;
@@ -55,7 +88,19 @@ const startServer = async (settings: XsollaSettings | null = xsolla, xsollaStatu
     headers: { "Content-Type": "application/json", origin: webOrigin, ...headers },
     body: JSON.stringify(body),
   });
-  return { calls, askForToken, port };
+  /** Sends Xsolla's webhook, signed with the test secret, as Xsolla signs it, unless it's given another signature. */
+  const sendWebhook = (body: unknown, signature?: string) => {
+    const raw = JSON.stringify(body);
+    return fetch(`http://localhost:${port}/payments/xsolla/webhook`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Signature ${signature ?? createHash("sha1").update(raw + webhookSecret).digest("hex")}`,
+      },
+      body: raw,
+    });
+  };
+  return { calls, askForToken, sendWebhook, port };
 };
 
 const signedIn = { cookie: `${localSessionCookieName}=luna-session.signature` };
@@ -140,5 +185,147 @@ describe("POST /payments/token", () => {
 
     expect(response.status).toBe(204);
     expect(response.headers.get("access-control-allow-credentials")).toBe("true");
+  });
+});
+
+/** Xsolla's webhook saying an order was paid for: one of the item, in the sandbox, by the Account. */
+const orderPaid = (sku: string, invoiceId = "1001", accountId = "luna-id") => ({
+  notification_type: "order_paid",
+  items: [{ sku, type: "bundle", is_pre_order: false, quantity: 1, amount: "99", promotions: [], custom_attributes: {} }],
+  order: {
+    id: 51,
+    mode: "sandbox",
+    currency_type: "real",
+    currency: "INR",
+    amount: "99",
+    status: "paid",
+    platform: "xsolla",
+    comment: null,
+    invoice_id: invoiceId,
+    promotions: [],
+    coupons: [],
+  },
+  user: { external_id: accountId, email: "luna@example.com" },
+  custom_parameters: {},
+});
+
+/** The Account's purchases in its ledger. */
+const purchasesOf = async (accountId: string) => {
+  return (await accounts.findLedger(accountId)).filter((entry) => entry.source === "purchase");
+};
+
+describe("POST /payments/xsolla/webhook", () => {
+  it("says an Account Ludo has seen is valid, and one it hasn't isn't", async () => {
+    const { sendWebhook } = await startServer();
+
+    const valid = await sendWebhook({ notification_type: "user_validation", user: { id: "luna-id" } });
+    const invalid = await sendWebhook({ notification_type: "user_validation", user: { id: "made-up-id" } });
+
+    expect(valid.status).toBe(204);
+    expect(invalid.status).toBe(400);
+    expect(await invalid.json()).toEqual({ error: { code: "INVALID_USER", message: "Invalid user" } });
+  });
+
+  it("credits a paid order's Coins, recorded with the gateway's name and Xsolla's payment ID", async () => {
+    const { sendWebhook } = await startServer();
+
+    const response = await sendWebhook(orderPaid(coinsSku, "1001"));
+
+    expect(response.status).toBe(204);
+    expect(await purchasesOf("luna-id")).toEqual([expect.objectContaining({
+      coins: 1000,
+      xp: 0,
+      gateway: "xsolla",
+      paymentId: "1001",
+      packId: "coins1000",
+      at: noon,
+    })]);
+    expect(await accounts.findBalance("luna-id")).toEqual({ coins: 1100, xp: 0 });
+  });
+
+  it("credits the Supporter pack's Coins", async () => {
+    const { sendWebhook } = await startServer();
+
+    await sendWebhook(orderPaid(supporterSku, "1002"));
+
+    expect(await purchasesOf("luna-id")).toEqual([expect.objectContaining({ coins: 2000, packId: "supporterPack" })]);
+  });
+
+  it("credits an order once when it arrives twice, saying both times that it's done", async () => {
+    const { sendWebhook } = await startServer();
+
+    const first = await sendWebhook(orderPaid(coinsSku, "1001"));
+    const second = await sendWebhook(orderPaid(coinsSku, "1001"));
+
+    expect([first.status, second.status]).toEqual([204, 204]);
+    expect(await purchasesOf("luna-id")).toHaveLength(1);
+  });
+
+  it("credits nothing for a forged webhook, or one with no signature", async () => {
+    const { port, sendWebhook } = await startServer();
+
+    const forged = await sendWebhook(orderPaid(coinsSku), "0".repeat(40));
+    const unsigned = await fetch(`http://localhost:${port}/payments/xsolla/webhook`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(orderPaid(coinsSku)),
+    });
+
+    expect(forged.status).toBe(400);
+    expect(await forged.json()).toEqual({ error: { code: "INVALID_SIGNATURE", message: "Invalid signature" } });
+    expect(unsigned.status).toBe(400);
+    expect(await purchasesOf("luna-id")).toEqual([]);
+  });
+
+  it("credits nothing yet for an item Ludo doesn't sell, or an Account it hasn't seen, so Xsolla sends it again", async () => {
+    const { sendWebhook } = await startServer();
+
+    const unknownItem = await sendWebhook(orderPaid("some-other-sku"));
+    const unknownAccount = await sendWebhook(orderPaid(coinsSku, "1003", "ginny-id"));
+    await accounts.markSeen("ginny-id", { coins: 0, xp: 0 }, economy, new Date(noon));
+    const sentAgain = await sendWebhook(orderPaid(coinsSku, "1003", "ginny-id"));
+
+    expect(unknownItem.status).toBe(500);
+    expect(unknownAccount.status).toBe(500);
+    expect(await purchasesOf("luna-id")).toEqual([]);
+    expect(sentAgain.status).toBe(204);
+    expect(await purchasesOf("ginny-id")).toHaveLength(1);
+  });
+
+  it("refuses for good a signed order that isn't one Ludo's payment tokens make", async () => {
+    const { sendWebhook } = await startServer();
+    const order = orderPaid(coinsSku);
+
+    const response = await sendWebhook({ ...order, items: [...order.items, ...order.items] });
+
+    expect(response.status).toBe(400);
+    expect(await response.json()).toEqual({ error: { code: "INVALID_PARAMETER", message: "Invalid parameter" } });
+    expect(await purchasesOf("luna-id")).toEqual([]);
+  });
+
+  it("credits nothing while it has no secret to check with, so Xsolla sends it again", async () => {
+    const { sendWebhook } = await startServer(xsolla, 201, null);
+
+    const response = await sendWebhook(orderPaid(coinsSku));
+
+    expect(response.status).toBe(500);
+    expect(await purchasesOf("luna-id")).toEqual([]);
+  });
+
+  it("acknowledges the webhooks it has nothing to do for", async () => {
+    const { sendWebhook } = await startServer();
+
+    const response = await sendWebhook({ notification_type: "payment", transaction: { id: 1001 } });
+
+    expect(response.status).toBe(204);
+  });
+
+  it("stays on while Xsolla doesn't start new purchases (ADR-0021)", async () => {
+    const { sendWebhook } = await startServer(null);
+
+    const response = await sendWebhook(orderPaid(coinsSku, "1004"));
+
+    expect(response.status).toBe(204);
+    expect(await purchasesOf("luna-id")).toHaveLength(1);
   });
 });

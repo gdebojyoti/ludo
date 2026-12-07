@@ -41,6 +41,7 @@ const economy: EconomyConfig = {
   claimExtra: { coins: 40, xp: 500 },
   cosmetics: {},
   levelRewards: {},
+  packs: {},
   levelCurve: { base: 200, growth: 0 },
 };
 
@@ -148,7 +149,15 @@ const gamesSentTo = (tab: Connection) => {
 };
 
 /** What a ledger entry says of where it came from, for every way but its own. */
-const noSourceIds = { gameId: null, againstHumans: null, achievementId: null, cosmeticId: null };
+const noSourceIds = {
+  gameId: null,
+  againstHumans: null,
+  achievementId: null,
+  cosmeticId: null,
+  gateway: null,
+  paymentId: null,
+  packId: null,
+};
 
 /** The Sign-up bonus, from the tests' economy, as the ledger records it, in the morning. */
 const signUpBonusOnly = { coins: 100, xp: 10, source: "signUpBonus", ...noSourceIds, at: morning };

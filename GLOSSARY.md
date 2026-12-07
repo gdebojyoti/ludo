@@ -122,6 +122,14 @@ _Avoid_: inventory, collection, wardrobe
 A **Modifier** that only a **Host** who has unlocked it can create a **Game** with. The other **Players** need nothing to play it.
 _Avoid_: premium feature, paid option
 
+**Coin pack**:
+A set number of **Coins** bought with money. Bought **Coins** don't count towards the **Coin cap**.
+_Avoid_: coin bundle, top-up
+
+**Payment gateway**:
+The company that takes the money for a **Coin pack** or the **Supporter pack**, and confirms each payment to Ludo, which credits it once (ADR-0021). Xsolla, for now.
+_Avoid_: payment provider, processor
+
 **Supporter pack**:
 A one-off purchase, for a fixed price, that supports Ludo and makes the **Account** a **Supporter**.
 _Avoid_: donation, tip, subscription

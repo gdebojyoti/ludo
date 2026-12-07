@@ -12,6 +12,7 @@ describe("readConfig", () => {
       sessionCookieName: "tablehop.session_token",
       devSettings: devSettingsOff,
       xsolla: null,
+      xsollaWebhookSecret: null,
     });
   });
 
@@ -28,6 +29,14 @@ describe("readConfig", () => {
       sessionCookieName: "tablehop.session_token",
       devSettings: devSettingsOff,
       xsolla: null,
+      xsollaWebhookSecret: null,
+    });
+  });
+
+  it("reads Xsolla's webhook secret apart from its API key, so its webhooks stay on without it", () => {
+    expect(readConfig({ XSOLLA_WEBHOOK_SECRET: " secret " })).toMatchObject({
+      xsolla: null,
+      xsollaWebhookSecret: "secret",
     });
   });
 

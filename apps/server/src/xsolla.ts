@@ -1,10 +1,14 @@
 // Xsolla, the payment gateway for now (ADR-0021), in its sandbox: a signed-in Player asks for a payment token for an
-// item in Xsolla's catalog, and the web app opens Xsolla's sandbox payment UI with it. Nothing is credited yet: that
-// waits for Xsolla's signed webhook.
+// item in Xsolla's catalog, and the web app opens Xsolla's sandbox payment UI with it. The pack is credited only once
+// Xsolla's signed webhook says the order was paid, never from the address Xsolla sends the Player back to.
 //
-// The API key is enough to make payment tokens for the project, so it's never logged or sent to the browser.
-import express, { type Express, type Request } from "express";
+// The API key is enough to make payment tokens for the project, and the webhook secret to forge a paid order, so neither
+// is ever logged or sent to the browser.
+import { createHash, timingSafeEqual } from "node:crypto";
 
+import express, { type Express, type Request, type Response } from "express";
+
+import type { Payments } from "./payments.js";
 import { sessionTokenIn, type CheckSession } from "./sessions.js";
 
 /** Ludo's project on Xsolla, and the API key made for it on Xsolla's dashboard. */
@@ -18,6 +22,20 @@ export const readXsollaSettings = (env: NodeJS.ProcessEnv): XsollaSettings | nul
   const projectId = env.XSOLLA_PROJECT_ID?.trim();
   const apiKey = env.XSOLLA_API_KEY?.trim();
   return projectId && apiKey ? { projectId, apiKey } : null;
+};
+
+/**
+ * The secret Xsolla signs its webhooks with (Project settings > Webhooks) if it's set, otherwise null, and the webhooks
+ * are refused. Read apart from the API key, as the webhooks stay on even when Xsolla starts no new purchases.
+ */
+export const readXsollaWebhookSecret = (env: NodeJS.ProcessEnv): string | null => {
+  return env.XSOLLA_WEBHOOK_SECRET?.trim() || null;
+};
+
+/** The id in the economy config of the pack each of the Xsolla catalog's SKUs is. */
+const packIdsBySku: Record<string, string> = {
+  "4de848e8-b26a-48d4-9dfb-884bb476e6e3": "coins1000",
+  "bb522477-e8a2-4582-8e12-f76fe953f5ba": "supporterPack",
 };
 
 /** Makes the call to Xsolla. Tests replace it, so they never reach Xsolla. */
@@ -103,6 +121,102 @@ export const handleXsollaPayments = (app: Express, options: Options) => {
     const { token: paymentToken } = (await response.json()) as { token: string };
     return reply(200, { token: paymentToken });
   });
+};
+
+/**
+ * Xsolla's webhooks, each signed with the webhook secret: whether an Account it's asked about exists, and that an order
+ * was paid, which credits its pack. They're answered whether or not Xsolla starts new purchases, so a purchase started
+ * before a switch to another gateway is still credited (ADR-0021).
+ *
+ * Xsolla takes a 204 as done, and a 400 as refused for good, which it shows in its dashboard. Any other answer it sends
+ * again later, for up to 12 hours, so a paid order Ludo can't credit yet, such as while the database is down or the
+ * secret isn't set, is answered with a 500, and credited once whatever's wrong is put right.
+ */
+export const handleXsollaWebhooks = (app: Express, webhookSecret: string | null, payments: Payments) => {
+  // Kept as the bytes that came, as the signature is of those, not of the JSON they parse to.
+  app.post("/payments/xsolla/webhook", express.raw({ type: () => true }), async (req, res) => {
+    if (!webhookSecret) {
+      console.error("Xsolla sent a webhook, but XSOLLA_WEBHOOK_SECRET isn't set to check it with");
+      return res.sendStatus(500);
+    }
+    const body = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+    if (!isSignedBy(webhookSecret, body, req.headers.authorization)) return refuse(res, "INVALID_SIGNATURE");
+    const notification = asObject(parseJson(body.toString("utf8")));
+    if (!notification) return refuse(res, "INVALID_PARAMETER");
+
+    if (notification.notification_type === "user_validation") {
+      const accountId = asText(asObject(notification.user)?.id);
+      return accountId && await payments.accountExists(accountId) ? res.sendStatus(204) : refuse(res, "INVALID_USER");
+    }
+
+    if (notification.notification_type === "order_paid") {
+      const accountId = asText(asObject(notification.user)?.external_id);
+      const paymentId = asText(asObject(notification.order)?.invoice_id);
+      // Ludo's payment tokens are each for one item.
+      const items = Array.isArray(notification.items) ? notification.items.map(asObject) : [];
+      const [item] = items;
+      const sku = asText(item?.sku);
+      const quantity = item?.quantity;
+      if (!accountId || !paymentId || items.length !== 1 || !sku ||
+        typeof quantity !== "number" || !Number.isInteger(quantity) || quantity < 1) {
+        return refuse(res, "INVALID_PARAMETER");
+      }
+      const packId = Object.hasOwn(packIdsBySku, sku) ? packIdsBySku[sku] : undefined;
+      const result = packId
+        ? await payments.credit({ gateway: "xsolla", paymentId, accountId, packId, quantity })
+        : "unknownPack";
+      if (result === "unknownPack" || result === "unknownAccount") {
+        // Sent again later, so it's credited once the SKU is added, or the Account seen.
+        console.error(`Can't credit Xsolla's paid order ${paymentId} yet: ${result}, SKU ${sku}, Account ${accountId}`);
+        return res.sendStatus(500);
+      }
+      return res.sendStatus(204);
+    }
+
+    // Such as `payment`, which `order_paid` repeats, and `refund`, which nothing is taken back for yet.
+    return res.sendStatus(204);
+  });
+};
+
+/** Whether the signature in Xsolla's `Authorization` header is the SHA-1 of the body with the secret after it. */
+const isSignedBy = (secret: string, body: Buffer, authorization: string | undefined): boolean => {
+  const given = Buffer.from(authorization?.match(/^Signature ([0-9a-f]{40})$/i)?.[1]?.toLowerCase() ?? "", "utf8");
+  const expected = Buffer.from(createHash("sha1").update(body).update(secret).digest("hex"), "utf8");
+  // Compared in a time that doesn't depend on how much of it is right, so it can't be guessed a character at a time.
+  return given.length === expected.length && timingSafeEqual(given, expected);
+};
+
+/** The reasons Xsolla knows a webhook can be refused for, each with the message it shows with it. */
+const refusals = {
+  INVALID_SIGNATURE: "Invalid signature",
+  INVALID_PARAMETER: "Invalid parameter",
+  INVALID_USER: "Invalid user",
+};
+
+/** Refuses the webhook for good, saying why. */
+const refuse = (res: Response, code: keyof typeof refusals) => {
+  return res.status(400).json({ error: { code, message: refusals[code] } });
+};
+
+/** What the JSON text holds, or undefined if it isn't JSON. */
+const parseJson = (text: string): unknown => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+};
+
+/** The value as an object of named values, or undefined if it isn't one. */
+const asObject = (value: unknown): Record<string, unknown> | undefined => {
+  const isObject = typeof value === "object" && value !== null && !Array.isArray(value);
+  return isObject ? value as Record<string, unknown> : undefined;
+};
+
+/** The value as a string, a number turned into one, as Xsolla sends some IDs as either, or undefined. */
+const asText = (value: unknown): string | undefined => {
+  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  return typeof value === "string" && value !== "" ? value : undefined;
 };
 
 /**

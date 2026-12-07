@@ -24,9 +24,10 @@ import { createMemoryGameStore } from "./game-store.js";
 import { identifyPlayers } from "./identity.js";
 import { createAiPlayers } from "./mcp/ai-players.js";
 import { handleGameMcp } from "./mcp/game-mcp.js";
+import { createPayments } from "./payments.js";
 import { createProfiles } from "./profiles.js";
 import type { CheckSession, FindAccountNames } from "./sessions.js";
-import { handleXsollaPayments, type CallXsolla } from "./xsolla.js";
+import { handleXsollaPayments, handleXsollaWebhooks, type CallXsolla } from "./xsolla.js";
 
 export interface GameServer {
   httpServer: HttpServer;
@@ -161,6 +162,7 @@ export const createGameServer = (config: Config, options: GameServerOptions = {}
     xsolla: config.xsolla ?? null,
     callXsolla: options.callXsolla ?? fetch,
   });
+  handleXsollaWebhooks(app, config.xsollaWebhookSecret ?? null, createPayments(accounts, notifier, economy, now));
   handleGameMcp(app, gameService, notifier, aiPlayers, playersNow, config.webAppUrl, {
     waitForTurn: options.waitForTurnTimeout ?? 30_000,
     sessionIdle: options.sessionIdleTimeout ?? 15 * 60_000,
