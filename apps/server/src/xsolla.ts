@@ -135,30 +135,48 @@ export const handleXsollaPayments = (app: Express, options: Options) => {
 export const handleXsollaWebhooks = (app: Express, webhookSecret: string | null, payments: Payments) => {
   // Kept as the bytes that came, as the signature is of those, not of the JSON they parse to.
   app.post("/payments/xsolla/webhook", express.raw({ type: () => true }), async (req, res) => {
+    // Each webhook is logged with how it was answered and why, so what Xsolla sent can be seen in Render's logs. Never
+    // with the signature or the secret, or the Player's email.
+    const log = (type: string, answer: string) => console.log(`Xsolla's ${type} webhook: ${answer}`);
+
     if (!webhookSecret) {
-      console.error("Xsolla sent a webhook, but XSOLLA_WEBHOOK_SECRET isn't set to check it with");
+      console.error("Xsolla sent a webhook, but XSOLLA_WEBHOOK_SECRET isn't set to check it with: answered 500");
       return res.sendStatus(500);
     }
     const body = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
-    if (!isSignedBy(webhookSecret, body, req.headers.authorization)) return refuse(res, "INVALID_SIGNATURE");
+    if (!isSignedBy(webhookSecret, body, req.headers.authorization)) {
+      log("unchecked", `refused, INVALID_SIGNATURE (${signatureShape(req.headers.authorization)}, ${body.length} bytes)`);
+      return refuse(res, "INVALID_SIGNATURE");
+    }
     const notification = asObject(parseJson(body.toString("utf8")));
-    if (!notification) return refuse(res, "INVALID_PARAMETER");
+    if (!notification) {
+      log("unreadable", `refused, INVALID_PARAMETER (not a JSON object, ${body.length} bytes)`);
+      return refuse(res, "INVALID_PARAMETER");
+    }
+    const type = asText(notification.notification_type) ?? "untyped";
 
-    if (notification.notification_type === "user_validation") {
+    if (type === "user_validation") {
       const accountId = asText(asObject(notification.user)?.id);
-      return accountId && await payments.accountExists(accountId) ? res.sendStatus(204) : refuse(res, "INVALID_USER");
+      if (accountId && await payments.accountExists(accountId)) {
+        log(type, `answered 204, Account ${accountId} exists`);
+        return res.sendStatus(204);
+      }
+      log(type, `refused, INVALID_USER (Account ${accountId ?? "missing"}; ${shapeOf(notification)})`);
+      return refuse(res, "INVALID_USER");
     }
 
-    if (notification.notification_type === "order_paid") {
+    if (type === "order_paid") {
       const accountId = asText(asObject(notification.user)?.external_id);
       const paymentId = asText(asObject(notification.order)?.invoice_id);
       // Ludo's payment tokens are each for one item.
       const items = Array.isArray(notification.items) ? notification.items.map(asObject) : [];
       const [item] = items;
       const sku = asText(item?.sku);
-      const quantity = item?.quantity;
-      if (!accountId || !paymentId || items.length !== 1 || !sku ||
-        typeof quantity !== "number" || !Number.isInteger(quantity) || quantity < 1) {
+      // A whole number, which Xsolla may send as text.
+      const quantity = Number(asText(item?.quantity));
+      const order = `order ${paymentId ?? "with no invoice_id"}, Account ${accountId ?? "missing"}, SKU ${sku ?? "missing"}`;
+      if (!accountId || !paymentId || items.length !== 1 || !sku || !Number.isInteger(quantity) || quantity < 1) {
+        log(type, `refused, INVALID_PARAMETER (${order}, ${items.length} items; ${shapeOf(notification)})`);
         return refuse(res, "INVALID_PARAMETER");
       }
       const packId = Object.hasOwn(packIdsBySku, sku) ? packIdsBySku[sku] : undefined;
@@ -167,15 +185,35 @@ export const handleXsollaWebhooks = (app: Express, webhookSecret: string | null,
         : "unknownPack";
       if (result === "unknownPack" || result === "unknownAccount") {
         // Sent again later, so it's credited once the SKU is added, or the Account seen.
-        console.error(`Can't credit Xsolla's paid order ${paymentId} yet: ${result}, SKU ${sku}, Account ${accountId}`);
+        console.error(`Can't credit Xsolla's paid ${order} yet: ${result}, answered 500`);
         return res.sendStatus(500);
       }
+      log(type, `answered 204, ${result} (${order}, pack ${packId})`);
       return res.sendStatus(204);
     }
 
     // Such as `payment`, which `order_paid` repeats, and `refund`, which nothing is taken back for yet.
+    log(type, "answered 204, nothing to do");
     return res.sendStatus(204);
   });
+};
+
+/** What the `Authorization` header looked like, without the signature in it, to tell a missing one from a wrong one. */
+const signatureShape = (authorization: string | undefined) => {
+  if (authorization === undefined) return "no Authorization header";
+  const [scheme = "", value = ""] = authorization.split(" ");
+  return `Authorization "${scheme} <${value.length} characters>"`;
+};
+
+/**
+ * The names of the fields in a webhook, and in its `user`, `order` and first item, never their values, which hold the
+ * Player's email, to show what Xsolla sent when it isn't what Ludo reads.
+ */
+const shapeOf = (notification: Record<string, unknown>) => {
+  const keysOf = (value: unknown) => Object.keys(asObject(value) ?? {}).join(",");
+  const [item] = Array.isArray(notification.items) ? notification.items : [];
+  return `fields ${keysOf(notification)}; user ${keysOf(notification.user)}; order ${keysOf(notification.order)}; ` +
+    `item ${keysOf(item)}`;
 };
 
 /** Whether the signature in Xsolla's `Authorization` header is the SHA-1 of the body with the secret after it. */
