@@ -26,6 +26,7 @@ import { createAiPlayers } from "./mcp/ai-players.js";
 import { handleGameMcp } from "./mcp/game-mcp.js";
 import { createProfiles } from "./profiles.js";
 import type { CheckSession, FindAccountNames } from "./sessions.js";
+import { handleXsollaPayments, type CallXsolla } from "./xsolla.js";
 
 export interface GameServer {
   httpServer: HttpServer;
@@ -78,6 +79,8 @@ export interface GameServerOptions {
    * does unless this is false (ADR-0008). Tests turn it off to run quickly.
    */
   paceAiPlayers?: boolean;
+  /** Makes the calls to Xsolla, the payment gateway (ADR-0021). Tests replace it, so they never reach Xsolla. */
+  callXsolla?: CallXsolla;
 }
 
 export const createGameServer = (config: Config, options: GameServerOptions = {}): GameServer => {
@@ -150,6 +153,14 @@ export const createGameServer = (config: Config, options: GameServerOptions = {}
     cosmetics,
   );
   handleDebugGames(app, gameService, playersNow);
+  handleXsollaPayments(app, {
+    webOrigins: config.webOrigins,
+    webAppUrl: config.webAppUrl,
+    sessionCookieName: config.sessionCookieName,
+    checkSession: options.checkSession,
+    xsolla: config.xsolla ?? null,
+    callXsolla: options.callXsolla ?? fetch,
+  });
   handleGameMcp(app, gameService, notifier, aiPlayers, playersNow, config.webAppUrl, {
     waitForTurn: options.waitForTurnTimeout ?? 30_000,
     sessionIdle: options.sessionIdleTimeout ?? 15 * 60_000,

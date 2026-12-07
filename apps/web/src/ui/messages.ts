@@ -9,6 +9,8 @@ import {
 import type { LeaveText } from "./LeaveButton";
 import type { LockerPart } from "./locker";
 import type { Tab } from "./NavBar";
+import type { PurchaseReturn } from "./purchaseReturn";
+import type { BuyFailure } from "./xsolla";
 import type { ConnectionStatus, Notice } from "./useGameServer";
 
 // Every piece of text the web app shows, in one place. It's in sentence case: the glossary's terms are capitalised in
@@ -123,6 +125,22 @@ export const tabMessages = {
   } satisfies Record<Tab, string>,
   comingSoon: "More details coming soon.",
   back: "Back",
+};
+
+export const storeMessages = {
+  loading: "Loading the Store…",
+  unavailable: "The Store can't be reached right now. Try again later.",
+  sandbox: "Test payments only: pay with a test card. No money is taken, and nothing is added to your Account yet.",
+  buy: (name: string, price: string) => `Buy ${name} for ${price}`,
+  purchaseReturns: {
+    paid: "Payment received. Thank you!",
+    notPaid: "Your payment wasn't completed, so nothing was taken.",
+  } satisfies Record<PurchaseReturn, string>,
+  failures: {
+    notSignedIn: "Sign in to buy from the Store.",
+    paymentsOff: "Buying is switched off right now.",
+    failed: "That didn't work. Try again.",
+  } satisfies Record<BuyFailure, string>,
 };
 
 export const profileMessages = {

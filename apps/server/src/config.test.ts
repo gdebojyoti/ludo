@@ -11,6 +11,7 @@ describe("readConfig", () => {
       databaseUrl: null,
       sessionCookieName: "tablehop.session_token",
       devSettings: devSettingsOff,
+      xsolla: null,
     });
   });
 
@@ -26,6 +27,7 @@ describe("readConfig", () => {
       databaseUrl: null,
       sessionCookieName: "tablehop.session_token",
       devSettings: devSettingsOff,
+      xsolla: null,
     });
   });
 
