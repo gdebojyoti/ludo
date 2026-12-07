@@ -138,7 +138,7 @@ export const profileMessages = {
     locker: "Collect cosmetics in your locker",
   },
   noPassword: "No password to make or forget.",
-  level: (level: number) => `Lv ${level}`,
+  level: (level: number) => `Level ${level}`,
   // The XP towards the next Level, followed by the XP icon.
   xp: (xp: number, xpForNextLevel: number) => `${xp} / ${xpForNextLevel}`,
   xpLabel: (xp: number, xpForNextLevel: number, level: number) =>
@@ -447,7 +447,7 @@ export const resultMessages = {
   // The viewer's Level, and how far they are towards the next.
   levelUp: (level: number) => `You reached level ${level}!`,
   newLevel: "🎉 New level reached! 🎉",
-  levelChip: (level: number) => `Lv ${level}`,
+  levelChip: (level: number) => `Level ${level}`,
   level: (level: number) => `Level ${level}`,
   // Followed by the XP icon.
   levelXp: (xp: number, xpForNextLevel: number) => `${xp} / ${xpForNextLevel}`,
