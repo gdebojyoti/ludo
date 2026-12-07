@@ -31,6 +31,11 @@ const plural = (count: number, one: string, many: string) => {
   return `${count.toLocaleString("en")} ${count === 1 ? one : many}`;
 };
 
+/** As `plural`, but "No wins" in place of "0 wins". */
+const pluralOrNo = (count: number, one: string, many: string) => {
+  return count === 0 ? `No ${many}` : plural(count, one, many);
+};
+
 /** A place, up to 10th, as text: "1st", "2nd", "3rd", "4th". */
 const ordinal = (place: number) => `${place}${({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[place] ?? "th"}`;
 
@@ -133,7 +138,7 @@ export const profileMessages = {
     locker: "Collect cosmetics in your locker",
   },
   noPassword: "No password to make or forget.",
-  level: (level: number) => `Lv ${level}`,
+  level: (level: number) => `Level ${level}`,
   // The XP towards the next Level, followed by the XP icon.
   xp: (xp: number, xpForNextLevel: number) => `${xp} / ${xpForNextLevel}`,
   xpLabel: (xp: number, xpForNextLevel: number, level: number) =>
@@ -152,7 +157,7 @@ export const profileMessages = {
   achievementsHeading: (earned: number) => `Achievements · ${earned} of ${Object.keys(achievementConfig).length}`,
   noAchievements: "None yet.",
   rivalsHeading: "Rivals",
-  record: (wins: number, losses: number) => `${plural(wins, "win", "wins")} · ${plural(losses, "loss", "losses")}`,
+  record: (wins: number, losses: number) => `${pluralOrNo(wins, "win", "wins")} · ${pluralOrNo(losses, "loss", "losses")}`,
   signOut: "Sign out",
   signOutFailed: "Signing out isn't working right now. Try again in a moment.",
 };
@@ -442,7 +447,7 @@ export const resultMessages = {
   // The viewer's Level, and how far they are towards the next.
   levelUp: (level: number) => `You reached level ${level}!`,
   newLevel: "🎉 New level reached! 🎉",
-  levelChip: (level: number) => `Lv ${level}`,
+  levelChip: (level: number) => `Level ${level}`,
   level: (level: number) => `Level ${level}`,
   // Followed by the XP icon.
   levelXp: (xp: number, xpForNextLevel: number) => `${xp} / ${xpForNextLevel}`,

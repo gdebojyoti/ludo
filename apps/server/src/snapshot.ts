@@ -13,7 +13,7 @@ import {
   type TitleId,
 } from "@ludo/shared";
 
-import type { Game, GameBoard, GamePlayer, GameSeat } from "./game-store.js";
+import { findPlayer, type Game, type GameBoard, type GamePlayer, type GameSeat } from "./game-store.js";
 
 /** What a snapshot reads of a Game's Players as it's made, rather than from the Game, so it's never stale. */
 export interface PlayersNow {
@@ -28,7 +28,7 @@ export interface PlayersNow {
  * ID: the ID is the only proof of who a Player is.
  */
 export const toSnapshot = (game: Game, playerId: string, playersNow: PlayersNow): GameSnapshot => {
-  const viewer = game.players.find((player) => player.playerId === playerId);
+  const viewer = findPlayer(game, playerId);
   return {
     mode: game.mode,
     state: game.state,
@@ -85,7 +85,7 @@ const toSeatEarnings = (game: Game, player: GamePlayer | undefined): SeatEarning
 
 /** One of the Seats at the Game's Board, with its Standing, as every Player sees it. */
 const toSnapshotSeat = (game: Game, seat: GameSeat, standing: number | null, playersNow: PlayersNow): SnapshotSeat => {
-  const player = game.players.find((other) => seat.playerId !== null && other.playerId === seat.playerId);
+  const player = findPlayer(game, seat.playerId);
   return {
     playerName: player?.playerName ?? seat.leaverName,
     left: seat.leaverName !== null,

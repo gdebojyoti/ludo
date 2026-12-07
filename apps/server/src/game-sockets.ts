@@ -113,6 +113,11 @@ export const handleGameSockets = (
       ack(result.ok ? { ok: true, game: toSnapshot(result.game, playerId, playersNow) } : result);
     };
 
+    // Answers a command that changes the Game with only whether it worked, as every Player is sent the Game anyway.
+    const answer = (result: CommandResult, ack: (reply: Acknowledgement) => void) => {
+      ack(result.ok ? { ok: true } : result);
+    };
+
     /**
      * Listens for a command, whatever arguments it's sent with. The check in server.ts drops any command whose last
      * argument isn't a function, so the reply callback is always the last one. The rest go to `handle`, which checks
@@ -163,25 +168,21 @@ export const handleGameSockets = (
     });
 
     onCommand("startGame", async (_args, reply) => {
-      const result = await gameService.startGame(playerId);
-      reply(result.ok ? { ok: true } : result);
+      answer(await gameService.startGame(playerId), reply);
     });
 
     onCommand("leaveGame", async (_args, reply) => {
-      const result = await gameService.leaveGame(playerId);
-      reply(result.ok ? { ok: true } : result);
+      answer(await gameService.leaveGame(playerId), reply);
     });
 
     onCommand("roll", async (_args, reply) => {
-      const result = await gameService.roll(playerId);
-      reply(result.ok ? { ok: true } : result);
+      answer(await gameService.roll(playerId), reply);
     });
 
     onCommand("move", async ([token], reply) => {
       // Any token that isn't one of the Player's legal Moves is refused by the game service.
       if (typeof token !== "number") return reply({ ok: false, reason: "illegalMove" });
-      const result = await gameService.move(playerId, token);
-      reply(result.ok ? { ok: true } : result);
+      answer(await gameService.move(playerId, token), reply);
     });
 
     onCommand("changeSettings", async ([changed], reply) => {

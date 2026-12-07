@@ -42,14 +42,15 @@ import {
   type GameResultStore,
   type PlayerResult,
 } from "./game-results.js";
-import type {
-  Game,
-  GameBoard,
-  GamePlayer,
-  GameSeat,
-  GameStore,
-  JoinedVia,
-  WorkedOutEarnings,
+import {
+  findPlayer,
+  type Game,
+  type GameBoard,
+  type GamePlayer,
+  type GameSeat,
+  type GameStore,
+  type JoinedVia,
+  type WorkedOutEarnings,
 } from "./game-store.js";
 import type { PlayerAccount } from "./identity.js";
 
@@ -414,7 +415,7 @@ export const createGameService = (
    */
   const forfeited = (game: Game, board: GameBoard, playerId: string): Game => {
     const leaver = board.seats.findIndex((seat) => seat.playerId === playerId);
-    const leaverName = game.players.find((player) => player.playerId === playerId)?.playerName ?? null;
+    const leaverName = findPlayer(game, playerId)?.playerName ?? null;
     const players = game.players.filter((player) => player.playerId !== playerId);
     // The Seat keeps how its Player joined, their Captures and their Tokens Home, as it keeps their Player name.
     const emptySeat = (seat: GameSeat) => {
@@ -498,8 +499,9 @@ export const createGameService = (
    */
   const signIn = oneAtATime(async (playerId: string, account: PlayerAccount): Promise<boolean> => {
     const game = await store.findActiveGameByPlayer(playerId);
-    const player = game?.players.find((other) => other.playerId === playerId);
-    if (!game || !player) return false;
+    if (!game) return false;
+    const player = findPlayer(game, playerId);
+    if (!player) return false;
     const elsewhere = [...game.players, ...game.board?.seats ?? []]
       .some((other) => other.playerId !== playerId && other.accountId === account.accountId);
     if (elsewhere) return false;
