@@ -85,6 +85,9 @@ describe("buying a Cosmetic", () => {
       againstHumans: null,
       achievementId: null,
       cosmeticId: "glitter",
+      gateway: null,
+      paymentId: null,
+      packId: null,
       at: morning,
     }]);
     // Every tab signed in to the Account is sent its new balance.

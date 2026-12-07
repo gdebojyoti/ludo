@@ -31,6 +31,9 @@ interface LedgerRow {
   against_humans: boolean | null;
   achievement_id: string | null;
   cosmetic_id: string | null;
+  gateway: string | null;
+  payment_id: string | null;
+  pack_id: string | null;
   created_at: Date;
 }
 
@@ -76,6 +79,12 @@ export const createPostgresAccountStore = (pool: pg.Pool): AccountStore => {
       await grantLevelRewards(client, accountId, signUpBonus.xp, economy, at);
       return true;
     }),
+    hasSeen: async (accountId) => {
+      // The column is a UUID, which Postgres refuses to compare with anything else.
+      if (!uuidPattern.test(accountId)) return false;
+      const { rowCount } = await pool.query("SELECT 1 FROM seen_accounts WHERE account_id = $1", [accountId]);
+      return rowCount === 1;
+    },
     findSettings: async (accountId) => {
       const { rows: [row] } = await pool.query<{ settings: Partial<Settings> }>(
         "SELECT settings FROM account_settings WHERE account_id = $1",
@@ -162,8 +171,9 @@ export const createPostgresAccountStore = (pool: pg.Pool): AccountStore => {
     },
     findLedger: async (accountId) => {
       const { rows } = await pool.query<LedgerRow>(
-        `SELECT coins, xp, source, game_id, against_humans, achievement_id, cosmetic_id, created_at FROM ledger
-         WHERE account_id = $1 ORDER BY created_at, id`,
+        `SELECT coins, xp, source, game_id, against_humans, achievement_id, cosmetic_id, gateway, payment_id, pack_id,
+           created_at
+         FROM ledger WHERE account_id = $1 ORDER BY created_at, id`,
         [accountId],
       );
       return rows.map(fromLedgerRow);
@@ -313,6 +323,17 @@ export const createPostgresAccountStore = (pool: pg.Pool): AccountStore => {
       );
       return { result: "bought", balance: await balanceOf(client, accountId) };
     }),
+    creditPurchase: ({ accountId, gateway, paymentId, packId, coins, at }) => inTransaction(pool, async (client) => {
+      // The unique index on the gateway and its payment ID lets only one of two at the same moment add a row. The other
+      // waits for the first's transaction to end, then adds nothing.
+      const { rowCount } = await client.query(
+        `INSERT INTO ledger (account_id, coins, xp, source, gateway, payment_id, pack_id, created_at)
+         VALUES ($1, $2, 0, 'purchase', $3, $4, $5, $6)
+         ON CONFLICT (gateway, payment_id) WHERE source = 'purchase' DO NOTHING`,
+        [accountId, coins, gateway, paymentId, packId, at],
+      );
+      return rowCount === 1 ? await balanceOf(client, accountId) : null;
+    }),
     findOwnedCosmetics: async (accountId) => {
       const { rows } = await pool.query<CosmeticRow>(
         `SELECT cosmetic_id, source, level, obtained_at FROM account_cosmetics
@@ -414,6 +435,9 @@ const fromLedgerRow = (row: LedgerRow): LedgerEntry => {
     againstHumans: row.against_humans,
     achievementId: row.achievement_id,
     cosmeticId: row.cosmetic_id,
+    gateway: row.gateway,
+    paymentId: row.payment_id,
+    packId: row.pack_id,
     at: row.created_at.toISOString(),
   };
 };

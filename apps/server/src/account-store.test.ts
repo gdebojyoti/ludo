@@ -31,7 +31,15 @@ const signUpBonus = { coins: 100, xp: 50 };
 const economy: EconomyConfig = { ...economyConfig, levelRewards: {} };
 
 /** What a ledger entry says of where it came from, for every way but its own. */
-const noSourceIds = { gameId: null, againstHumans: null, achievementId: null, cosmeticId: null };
+const noSourceIds = {
+  gameId: null,
+  againstHumans: null,
+  achievementId: null,
+  cosmeticId: null,
+  gateway: null,
+  paymentId: null,
+  packId: null,
+};
 
 // One day the Coin cap counts, from 00:00 IST on 30 November, and times in it and before it.
 const dayStart = "2026-11-29T18:30:00.000Z";
@@ -628,6 +636,72 @@ describe.each([
 
       expect(await store().equipCosmetic(luna, "avatar", "fox")).toBeNull();
       expect(await store().findEquippedCosmetics(luna)).toEqual({ avatar: "owl" });
+    });
+  });
+
+  describe("purchases (ADR-0021)", () => {
+    /** A new Account, seen, with 100 Coins and 50 XP. */
+    const seenAccount = async () => {
+      const accountId = randomUUID();
+      await store().markSeen(accountId, signUpBonus, economy, new Date(morning));
+      return accountId;
+    };
+
+    const credit = (accountId: string, paymentId: string, { gateway = "xsolla", packId = "coins", at = noon } = {}) => {
+      return store().creditPurchase({ accountId, gateway, paymentId, packId, coins: 1000, at: new Date(at) });
+    };
+
+    it("records each with its gateway, the gateway's payment ID and the pack, and returns the balance", async () => {
+      const luna = await seenAccount();
+      const [one, other] = [randomUUID(), randomUUID()];
+
+      expect(await credit(luna, one, { at: morning })).toEqual({ coins: 1100, xp: 50 });
+      expect(await credit(luna, other, { packId: "supporter", at: noon })).toEqual({ coins: 2100, xp: 50 });
+
+      const bought = { ...noSourceIds, coins: 1000, xp: 0, source: "purchase", gateway: "xsolla" };
+      expect((await store().findLedger(luna)).slice(1)).toEqual([
+        { ...bought, paymentId: one, packId: "coins", at: morning },
+        { ...bought, paymentId: other, packId: "supporter", at: noon },
+      ]);
+    });
+
+    it("credits a payment once, however many times and however close together it's confirmed", async () => {
+      const luna = await seenAccount();
+      const one = randomUUID();
+
+      const credited = await Promise.all([credit(luna, one), credit(luna, one)]);
+      const again = await credit(luna, one);
+
+      expect(credited.filter((balance) => balance === null)).toHaveLength(1);
+      expect(again).toBeNull();
+      expect(await store().findBalance(luna)).toEqual({ coins: 1100, xp: 50 });
+    });
+
+    it("keeps each gateway's payment IDs apart from another's", async () => {
+      const luna = await seenAccount();
+      const one = randomUUID();
+      await credit(luna, one, { gateway: "xsolla" });
+
+      expect(await credit(luna, one, { gateway: "razorpay" })).toEqual({ coins: 2100, xp: 50 });
+    });
+
+    it("leaves bought Coins out of the Coins a day's cap counts", async () => {
+      const luna = await seenAccount();
+      const one = randomUUID();
+      await credit(luna, one, { at: morning });
+
+      const pay = { accountId: luna, gameId: randomUUID(), againstHumans: true, coins: 20, xp: 0, at: new Date(noon) };
+      const earnings = await store().payForGame(pay, { coins: 50, since: new Date(dayStart) }, economy);
+
+      expect(earnings).toMatchObject({ coins: 20, coinCapLeft: 30 });
+    });
+
+    it("says whether it has seen an Account, by any ID it's given", async () => {
+      const luna = await seenAccount();
+
+      expect(await store().hasSeen(luna)).toBe(true);
+      expect(await store().hasSeen(randomUUID())).toBe(false);
+      expect(await store().hasSeen("not-an-account-id")).toBe(false);
     });
   });
 

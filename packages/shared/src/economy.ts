@@ -54,6 +54,18 @@ export interface EconomyConfig {
    * (ADR-0017). A Level that gives none is left out.
    */
   levelRewards: Record<number, string[]>;
+  /**
+   * What's bought with money (ADR-0021), the Coin packs and the Supporter pack, by the id the ledger keeps for each
+   * purchase, so an id is never renamed or used again. Their prices are kept by the payment gateway.
+   */
+  packs: Record<string, PackConfig>;
+}
+
+/** Something bought with money: a Coin pack, or the Supporter pack. */
+export interface PackConfig {
+  name: string;
+  /** The Coins it gives, outside the Coin cap. */
+  coins: number;
 }
 
 /** The two numbers the Level curve is worked out from (ADR-0017). */

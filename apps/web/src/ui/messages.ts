@@ -130,10 +130,10 @@ export const tabMessages = {
 export const storeMessages = {
   loading: "Loading the Store…",
   unavailable: "The Store can't be reached right now. Try again later.",
-  sandbox: "Test payments only: pay with a test card. No money is taken, and nothing is added to your Account yet.",
+  sandbox: "Test payments only: pay with a test card. No money is taken.",
   buy: (name: string, price: string) => `Buy ${name} for ${price}`,
   purchaseReturns: {
-    paid: "Payment received. Thank you!",
+    paid: "Payment received. Thank you! Your purchase is on its way.",
     notPaid: "Your payment wasn't completed, so nothing was taken.",
   } satisfies Record<PurchaseReturn, string>,
   failures: {
