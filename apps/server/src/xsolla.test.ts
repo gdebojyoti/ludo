@@ -243,6 +243,16 @@ describe("POST /payments/xsolla/webhook", () => {
     expect(await accounts.findBalance("luna-id")).toEqual({ coins: 1100, xp: 0 });
   });
 
+  it("credits an order whose quantity Xsolla sends as text", async () => {
+    const { sendWebhook } = await startServer();
+    const order = orderPaid(coinsSku, "1005");
+
+    const response = await sendWebhook({ ...order, items: order.items.map((item) => ({ ...item, quantity: "1" })) });
+
+    expect(response.status).toBe(204);
+    expect(await purchasesOf("luna-id")).toEqual([expect.objectContaining({ coins: 1000, paymentId: "1005" })]);
+  });
+
   it("credits the Supporter pack's Coins", async () => {
     const { sendWebhook } = await startServer();
 
