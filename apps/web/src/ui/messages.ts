@@ -31,6 +31,11 @@ const plural = (count: number, one: string, many: string) => {
   return `${count.toLocaleString("en")} ${count === 1 ? one : many}`;
 };
 
+/** As `plural`, but "No wins" in place of "0 wins". */
+const pluralOrNo = (count: number, one: string, many: string) => {
+  return count === 0 ? `No ${many}` : plural(count, one, many);
+};
+
 /** A place, up to 10th, as text: "1st", "2nd", "3rd", "4th". */
 const ordinal = (place: number) => `${place}${({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[place] ?? "th"}`;
 
@@ -152,7 +157,7 @@ export const profileMessages = {
   achievementsHeading: (earned: number) => `Achievements · ${earned} of ${Object.keys(achievementConfig).length}`,
   noAchievements: "None yet.",
   rivalsHeading: "Rivals",
-  record: (wins: number, losses: number) => `${plural(wins, "win", "wins")} · ${plural(losses, "loss", "losses")}`,
+  record: (wins: number, losses: number) => `${pluralOrNo(wins, "win", "wins")} · ${pluralOrNo(losses, "loss", "losses")}`,
   signOut: "Sign out",
   signOutFailed: "Signing out isn't working right now. Try again in a moment.",
 };

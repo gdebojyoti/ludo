@@ -167,6 +167,11 @@ export const createMemoryGameStore = (): GameStore => {
 /** Whether the Game is still going, rather than ended. The Lobby counts. */
 export const isActive = (game: Game) => game.state === "lobby" || game.state === "playing";
 
+/** The Game's Player with this player ID, if one of its Players has it. */
+export const findPlayer = (game: Game, playerId: string | null): GamePlayer | undefined => {
+  return game.players.find((player) => playerId !== null && player.playerId === playerId);
+};
+
 const isPlayerIn = (game: Game, playerId: string) => game.players.some((player) => player.playerId === playerId);
 
 // Hands out copies, so changing a Game only takes effect once it's saved, as with a database.
