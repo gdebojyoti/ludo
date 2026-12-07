@@ -96,9 +96,16 @@ export default function PlayerSheet({
           );
     }
     if (!profile) {
+      if (fetched.state === "failed") {
+        return (
+          <p className="flex flex-col gap-1.5 text-sm leading-normal text-ludo-ink-muted">
+            {profileMessages.failed}
+          </p>
+        );
+      }
       return (
         <p className="m-0 py-6 text-center text-[15px] text-ludo-ink-muted" role="status">
-          {fetched.state === "failed" ? profileMessages.failed : profileMessages.loading}
+          {profileMessages.loading}
         </p>
       );
     }
