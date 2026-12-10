@@ -9,7 +9,9 @@
     "prebuild": "npm run build -w @ludo/shared",
     "build": "webpack --mode production",
     "pretypecheck": "npm run build -w @ludo/shared",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "pretest": "npm run build -w @ludo/shared",
+    "test": "vitest run --dir src"
   },
   "dependencies": {
     "@ludo/shared": "*",
@@ -30,6 +32,7 @@
     "postcss-loader": "^8.2.1",
     "style-loader": "^4.0.0",
     "tailwindcss": "^4.3.3",
+    "vitest": "^5.0.4",
     "webpack": "^5.111.1",
     "webpack-cli": "^7.2.3",
     "webpack-dev-server": "^6.0.0"
