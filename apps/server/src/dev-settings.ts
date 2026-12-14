@@ -1,6 +1,6 @@
 // Development settings (#105): each causes one of the earnings' edge cases on demand against a local server, so the
-// Result screen can be tried in it. They're read only off Render, so production never has any of them on, whatever its
-// environment says.
+// Result screen can be tried in it. They're read only outside production, so production never has any of them on,
+// whatever its environment says.
 import type { AccountStore } from "./account-store.js";
 import type { Clock } from "./game-service.js";
 
@@ -22,12 +22,11 @@ export interface DevSettings {
   clockStart: Date | null;
 }
 
-/** Every development setting off, as on Render. */
+/** Every development setting off, as in production. */
 export const devSettingsOff: DevSettings = { payDelay: 0, failingAccountId: null, clockStart: null };
 
-/** The development settings in the environment, or all of them off on Render. */
+/** The development settings in the environment, read only outside production. */
 export const readDevSettings = (env: NodeJS.ProcessEnv): DevSettings => {
-  if (env.RENDER !== undefined) return devSettingsOff;
   return {
     payDelay: readPayDelay(env.DEV_PAY_DELAY_MS?.trim() || "0"),
     failingAccountId: env.DEV_FAILING_ACCOUNT_ID?.trim() || null,

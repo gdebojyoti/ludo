@@ -99,7 +99,7 @@ export const createGameServer = (config: Config, options: GameServerOptions = {}
     pingInterval: 5000,
     pingTimeout: 5000,
   });
-  // The development settings, all off on Render, change the Accounts' pay and the clock for everything else.
+  // The development settings, all off in production, change the Accounts' pay and the clock for everything else.
   const accounts = withDevPay(options.accounts ?? createMemoryAccountStore(), config.devSettings);
   const economy = options.economy ?? economyConfig;
   const now = withDevClock(options.now ?? (() => new Date()), config.devSettings);
