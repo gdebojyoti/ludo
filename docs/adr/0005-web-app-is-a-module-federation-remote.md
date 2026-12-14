@@ -2,7 +2,7 @@
 
 Ludo is one of several games on one site, each at its own path (`<domain>/ludo`, `<domain>/wzq`, and so on), and a host app will load them into one page with Webpack 5 Module Federation. The other games are plain React and Webpack 5, so `apps/web` is too, set up like them: it exposes the game as a React component, shares React as a singleton, and also runs on its own at `/ludo` until the host app exists.
 
-Hosting was meant to be free, so the web app is on Vercel's free tier, at `<domain>/ludo`, and the server is on Render's free tier, on a subdomain of the same domain (for example `api.<domain>`) rather than its default `onrender.com` address. That makes the player cookie (ADR-0003) same-site, so browsers don't block it as a third-party cookie. Accounts later added a paid service, on Railway's Hobby plan (ADR-0014).
+Hosting was meant to be free, so the web app is on Vercel's free tier, at `<domain>/ludo`, and the server is on Render's free tier, on a subdomain of the same domain (for example `api.<domain>`) rather than its default `onrender.com` address. That makes the player cookie (ADR-0003) same-site, so browsers don't block it as a third-party cookie. Accounts later added a paid service, on Railway's Hobby plan (ADR-0014), and the server later moved to Railway too, at `ludo-api.<domain>` (ADR-0022).
 
 ## Considered Options
 

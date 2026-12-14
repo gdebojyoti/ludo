@@ -160,7 +160,7 @@ const serializeCookie = (playerId: string, secure: boolean): string => {
   return attributes.join("; ");
 };
 
-// In production the server sits behind Render's proxy, which says in X-Forwarded-Proto that the browser used HTTPS.
+// In production the server sits behind its host's proxy, which says in X-Forwarded-Proto that the browser used HTTPS.
 const isHttps = (request: IncomingMessage): boolean => {
   const forwardedProto = request.headers["x-forwarded-proto"];
   const proto = (Array.isArray(forwardedProto) ? forwardedProto[0] : forwardedProto)?.split(",")[0]?.trim();

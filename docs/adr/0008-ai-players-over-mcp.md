@@ -24,4 +24,4 @@ An AI player is connected while a tool call uses its key, and until 15 minutes a
 
 ## Consequences
 
-The AI points players to the web app the server is set up with in `WEB_APP_URL`: `https://tablehop.games/ludo` on Render, and `http://localhost:8083/ludo` by default. The server refuses to start on Render without it, so production never sends players to localhost. A long game may stall until the person tells the AI to carry on, and an AI that loses its key can't get back into its game, which the other players end by leaving.
+The AI points players to the web app the server is set up with in `WEB_APP_URL`: `https://tablehop.games/ludo` in production, and `http://localhost:8083/ludo` by default. The server refuses to start in production without it (ADR-0022), so production never sends players to localhost. A long game may stall until the person tells the AI to carry on, and an AI that loses its key can't get back into its game, which the other players end by leaving.

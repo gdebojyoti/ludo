@@ -1,4 +1,4 @@
-import { readDevSettings, type DevSettings } from "./dev-settings.js";
+import { devSettingsOff, readDevSettings, type DevSettings } from "./dev-settings.js";
 import { localSessionCookieName, productionSessionCookieName } from "./sessions.js";
 import { readXsollaSettings, readXsollaWebhookSecret, type XsollaSettings } from "./xsolla.js";
 
@@ -11,16 +11,16 @@ export interface Config {
   webAppUrl: string;
   /**
    * The connection string of the Postgres database every TableHop game shares, where finished Games' results and the
-   * Accounts Ludo has seen are kept, and Players' Sessions are checked. Null only off Render, where they're then kept in
-   * memory, for as long as the server runs, and every Player is a Guest.
+   * Accounts Ludo has seen are kept, and Players' Sessions are checked. Null only outside production, where they're then
+   * kept in memory, for as long as the server runs, and every Player is a Guest.
    */
   databaseUrl: string | null;
   /**
-   * The name of the cookie that carries a Player's Session, set by `accounts`: its production name on Render, and its
-   * local name elsewhere.
+   * The name of the cookie that carries a Player's Session, set by `accounts`: its production name in production, and
+   * its local name elsewhere.
    */
   sessionCookieName: string;
-  /** Settings that cause the earnings' edge cases on demand against a local server: all off on Render. */
+  /** Settings that cause the earnings' edge cases on demand against a local server: all off in production. */
   devSettings: DevSettings;
   /** Ludo's project on Xsolla, the payment gateway (ADR-0021): null, and payments off, unless it's set. */
   xsolla?: XsollaSettings | null;
@@ -29,13 +29,14 @@ export interface Config {
 }
 
 export const readConfig = (env: NodeJS.ProcessEnv): Config => {
+  const production = env.NODE_ENV === "production";
   return {
     port: readPort(env.PORT ?? "4003"),
     webOrigins: readOrigins(env.WEB_ORIGIN ?? "http://localhost:8083"),
-    webAppUrl: readWebAppUrl(env),
-    databaseUrl: readDatabaseUrl(env),
-    sessionCookieName: env.RENDER === undefined ? localSessionCookieName : productionSessionCookieName,
-    devSettings: readDevSettings(env),
+    webAppUrl: readWebAppUrl(env, production),
+    databaseUrl: readDatabaseUrl(env, production),
+    sessionCookieName: production ? productionSessionCookieName : localSessionCookieName,
+    devSettings: production ? devSettingsOff : readDevSettings(env),
     xsolla: readXsollaSettings(env),
     xsollaWebhookSecret: readXsollaWebhookSecret(env),
   };
@@ -53,22 +54,22 @@ const readOrigins = (value: string): string[] => {
   return value.split(",").map((origin) => origin.trim()).filter(Boolean);
 };
 
-// Render sets RENDER on every service it runs. There, a missing WEB_APP_URL would quietly send Players to localhost,
-// so the server refuses to start, and the deploy fails, instead.
-const readWebAppUrl = (env: NodeJS.ProcessEnv): string => {
+// In production, which NODE_ENV=production marks, a missing WEB_APP_URL would quietly send Players to localhost, so
+// the server refuses to start, and the deploy fails, instead.
+const readWebAppUrl = (env: NodeJS.ProcessEnv, production: boolean): string => {
   const value = env.WEB_APP_URL?.trim().replace(/\/+$/, "");
-  if (!value && env.RENDER !== undefined) {
-    throw new Error("WEB_APP_URL must be set on Render, to the address of the web app Players play on");
+  if (!value && production) {
+    throw new Error("WEB_APP_URL must be set in production, to the address of the web app Players play on");
   }
   return value || "http://localhost:8083/ludo";
 };
 
-// On Render, a missing DATABASE_URL would quietly keep every finished Game's result in memory, lost on the next restart,
-// so the server refuses to start there too.
-const readDatabaseUrl = (env: NodeJS.ProcessEnv): string | null => {
+// In production, a missing DATABASE_URL would quietly keep every finished Game's result in memory, lost on the next
+// restart, so the server refuses to start there too.
+const readDatabaseUrl = (env: NodeJS.ProcessEnv, production: boolean): string | null => {
   const value = env.DATABASE_URL?.trim();
-  if (!value && env.RENDER !== undefined) {
-    throw new Error("DATABASE_URL must be set on Render, to the connection string of Ludo's role on Neon");
+  if (!value && production) {
+    throw new Error("DATABASE_URL must be set in production, to the connection string of Ludo's role on Neon");
   }
   return value || null;
 };

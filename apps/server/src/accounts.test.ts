@@ -403,7 +403,7 @@ describe("an Account's settings", () => {
 });
 
 describe("the session cookie", () => {
-  it("is read under its production name when the server is given it, as on Render", async () => {
+  it("is read under its production name when the server is given it, as in production", async () => {
     await server.close();
     server = await startServer({}, { sessionCookieName: "__Secure-tablehop.session_token" });
     const { player } = signedIn("Luna Lovegood");
