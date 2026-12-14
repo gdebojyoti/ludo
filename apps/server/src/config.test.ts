@@ -53,9 +53,9 @@ describe("readConfig", () => {
     expect(readConfig({ WEB_APP_URL: "https://tablehop.games/ludo/" }).webAppUrl).toBe("https://tablehop.games/ludo");
   });
 
-  it("refuses to start on Render without the web app's address, so Players are never sent to localhost", () => {
-    expect(() => readConfig({ RENDER: "true", DATABASE_URL: "postgres://ludo@neon.example/neondb" }))
-      .toThrow("WEB_APP_URL must be set on Render");
+  it("refuses to start in production without the web app's address, so Players are never sent to localhost", () => {
+    expect(() => readConfig({ NODE_ENV: "production", DATABASE_URL: "postgres://ludo@neon.example/neondb" }))
+      .toThrow("WEB_APP_URL must be set in production");
   });
 
   it("reads the database's connection string", () => {
@@ -63,15 +63,23 @@ describe("readConfig", () => {
       .toBe("postgres://ludo:secret@localhost:5432/accounts");
   });
 
-  it("reads the production session cookie on Render, where accounts sets it on tablehop.games", () => {
-    const onRender = { RENDER: "true", WEB_APP_URL: "https://tablehop.games/ludo", DATABASE_URL: "postgres://ludo@neon" };
+  it("reads the production session cookie in production, where accounts sets it on tablehop.games", () => {
+    const production = {
+      NODE_ENV: "production", WEB_APP_URL: "https://tablehop.games/ludo", DATABASE_URL: "postgres://ludo@neon",
+    };
 
-    expect(readConfig(onRender).sessionCookieName).toBe("__Secure-tablehop.session_token");
+    expect(readConfig(production).sessionCookieName).toBe("__Secure-tablehop.session_token");
   });
 
-  it("refuses to start on Render without the database, so no finished Game's result is lost", () => {
-    expect(() => readConfig({ RENDER: "true", WEB_APP_URL: "https://tablehop.games/ludo" }))
-      .toThrow("DATABASE_URL must be set on Render");
+  it("is outside production with any other NODE_ENV, as under Vitest, or with RENDER, which no longer counts", () => {
+    for (const env of [{ NODE_ENV: "test" }, { NODE_ENV: "development" }, { NODE_ENV: "Production" }, { RENDER: "true" }]) {
+      expect(readConfig(env).sessionCookieName).toBe("tablehop.session_token");
+    }
+  });
+
+  it("refuses to start in production without the database, so no finished Game's result is lost", () => {
+    expect(() => readConfig({ NODE_ENV: "production", WEB_APP_URL: "https://tablehop.games/ludo" }))
+      .toThrow("DATABASE_URL must be set in production");
   });
 
   describe("the development settings", () => {
@@ -90,12 +98,14 @@ describe("readConfig", () => {
       });
     });
 
-    it("are all off on Render, whatever the environment says", () => {
-      const onRender = {
-        RENDER: "true", WEB_APP_URL: "https://tablehop.games/ludo", DATABASE_URL: "postgres://ludo@neon", ...devEnv,
-      };
+    const production = { NODE_ENV: "production", WEB_APP_URL: "https://tablehop.games/ludo", DATABASE_URL: "postgres://ludo@neon" };
 
-      expect(readConfig(onRender).devSettings).toEqual(devSettingsOff);
+    it("are all off in production, whatever the environment says", () => {
+      expect(readConfig({ ...production, ...devEnv }).devSettings).toEqual(devSettingsOff);
+    });
+
+    it("aren't checked in production, so one that's set wrong there can't stop the server starting", () => {
+      expect(readConfig({ ...production, DEV_PAY_DELAY_MS: "2s" }).devSettings).toEqual(devSettingsOff);
     });
 
     it("rejects a delay that isn't a whole number of milliseconds", () => {

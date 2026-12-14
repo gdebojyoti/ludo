@@ -135,8 +135,8 @@ export const handleXsollaPayments = (app: Express, options: Options) => {
 export const handleXsollaWebhooks = (app: Express, webhookSecret: string | null, payments: Payments) => {
   // Kept as the bytes that came, as the signature is of those, not of the JSON they parse to.
   app.post("/payments/xsolla/webhook", express.raw({ type: () => true }), async (req, res) => {
-    // Each webhook is logged with how it was answered and why, so what Xsolla sent can be seen in Render's logs. Never
-    // with the signature or the secret, or the Player's email.
+    // Each webhook is logged with how it was answered and why, so what Xsolla sent can be seen in the server's logs in
+    // production. Never with the signature or the secret, or the Player's email.
     const log = (type: string, answer: string) => console.log(`Xsolla's ${type} webhook: ${answer}`);
 
     if (!webhookSecret) {
@@ -262,7 +262,7 @@ const asText = (value: unknown): string | undefined => {
 };
 
 /**
- * The Player's IPv4 address, if it's a public one: as Render's proxy says it saw it, first in `X-Forwarded-For`, and
+ * The Player's IPv4 address, if it's a public one: as the host's proxy says it saw it, first in `X-Forwarded-For`, and
  * otherwise as the connection came in.
  */
 const playerIpOf = (req: Request): string | undefined => {

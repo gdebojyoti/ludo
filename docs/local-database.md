@@ -76,4 +76,4 @@ A migration is one numbered `.sql` file in `apps/server/migrations/` that change
 
 ## Without a database
 
-`DATABASE_URL` isn't needed for `npm run dev`. With its line deleted from `.env`, or with no `.env` at all, the server keeps finished Games' results and Accounts' settings in memory, until it stops, every Player is a Guest, and it says so as it starts. On Render it's required, and the server won't start without it.
+`DATABASE_URL` isn't needed for `npm run dev`. With its line deleted from `.env`, or with no `.env` at all, the server keeps finished Games' results and Accounts' settings in memory, until it stops, every Player is a Guest, and it says so as it starts. In production it's required, and the server won't start without it.
