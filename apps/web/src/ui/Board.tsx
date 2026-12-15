@@ -19,7 +19,7 @@ import { boardMessages } from "./messages";
 import { slideStyle } from "./motion";
 import { emptySeatColour, seatView, type Cell } from "./seatView";
 import Token, { tokenLook } from "./Token";
-import type { TokenMoving } from "./useBoardPlayback";
+import type { TokenMoving } from "./playback";
 
 interface Props {
   mode: GameMode;
