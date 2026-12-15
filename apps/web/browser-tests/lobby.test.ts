@@ -1,37 +1,48 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { createGame, joinGame, openStartScreen, test } from "./players";
 
-/** Opens the Start screen, and returns the Player name it says this browser will play as. */
-const openStartScreen = async (page: Page) => {
-  await page.goto("/ludo");
-  // The name has no role or label of its own, only this text before it.
-  const playerName = page.getByText("You'll play as").locator("+ *");
-  await expect(playerName).toBeVisible();
-  return playerName.innerText();
+const openPlaces = ["Waiting for a player…", "Waiting for a player…"];
+
+/** Shares the Join link from the Lobby, and returns the link the phone's share sheet would be given. */
+const shareJoinLink = async (host: Page) => {
+  const [joinLink] = await Promise.all([
+    // In place of the share sheet, which a test can't use, and which not every browser has.
+    host.evaluate(() => new Promise<string | undefined>((resolve) => {
+      Object.defineProperty(navigator, "share", { value: async ({ url }: ShareData) => resolve(url) });
+    })),
+    host.getByRole("button", { name: "Share join link" }).click(),
+  ]);
+  return joinLink ?? "";
 };
 
-test("a Host creates a Game, and a second Player joins it with the Game code", async ({ page: host, browser }) => {
-  // A second browser, as far as Ludo can tell: it has its own cookies and storage.
-  const joinerContext = await browser.newContext();
-  const joiner = await joinerContext.newPage();
+test("a Host creates a Game, and a second Player joins it with the Game code", async ({ page: host, joiner }) => {
   const hostName = await openStartScreen(host);
   const joinerName = await openStartScreen(joiner);
 
-  await host.getByRole("button", { name: "Create a game" }).click();
-  await host.getByRole("dialog", { name: "Choose a mode" }).getByRole("button", { name: "Create game" }).click();
-  const gameCode = (await host.getByRole("img", { name: "Game code" }).innerText()).replace(/\s/g, "");
+  const gameCode = await createGame(host);
   expect(gameCode).toMatch(/^\d{6}$/);
   await expect(host.getByText("You can start the game once someone joins.")).toBeVisible();
 
-  await joiner.getByLabel("Join with a game code").fill(gameCode);
-  await joiner.getByRole("button", { name: "Join", exact: true }).click();
+  await joinGame(joiner, gameCode);
 
   // Each sees both Players, themselves first.
-  const openPlaces = ["Waiting for a player…", "Waiting for a player…"];
   await expect(joiner.getByRole("listitem")).toContainText([joinerName, hostName, ...openPlaces]);
   await expect(host.getByRole("listitem")).toContainText([hostName, joinerName, ...openPlaces]);
   // Only the Host can start it.
   await expect(host.getByRole("button", { name: "Start with 2 players" })).toBeEnabled();
   await expect(joiner.getByText(`Waiting for ${hostName} to start`)).toBeVisible();
+});
 
-  await joinerContext.close();
+test("a Join link takes a Player who has never opened Ludo straight to the Lobby", async ({ page: host, joiner }) => {
+  const hostName = await openStartScreen(host);
+  const gameCode = await createGame(host);
+  const joinLink = await shareJoinLink(host);
+  expect(joinLink).toContain(`/ludo?join=${gameCode}`);
+
+  await joiner.goto(joinLink);
+
+  await expect(joiner.getByRole("listitem")).toContainText(["You", hostName, ...openPlaces]);
+  await expect(host.getByRole("button", { name: "Start with 2 players" })).toBeEnabled();
+  // Used once, so reloading the page doesn't try to join again.
+  await expect(joiner).toHaveURL("/ludo");
 });

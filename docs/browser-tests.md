@@ -38,6 +38,7 @@ It's all in `apps/web/playwright.config.ts`.
 - **Web app and server.** They run on ports 8093 and 4013, and ignore the settings in your `.env` files.
 - **No database.** The server keeps everything in memory, so the tests never touch your local databases, and every Player is a Guest. Nothing that needs an Account can be tested this way.
 - **Less motion.** The browsers ask for less motion, as WebKit draws the Christmas theme's snow slowly enough to time tests out. That turns off most other animations too, and the Board shows each Move at once instead of playing it out.
+- **No sound.** Ludo's sounds are refused, as WebKit plays them out loud even with no window.
 - **By hand only.** They aren't part of `npm test` or the pre-commit hook, to keep both fast, and the repo has no CI.
 
 ## Write one
@@ -47,5 +48,5 @@ Tests are in `apps/web/browser-tests/`, one file for each part of the app.
 - **Find things as a Player does**, by role and visible text, such as `getByRole("button", { name: "Create a game" })`, not by class names or test IDs. Themes change only how things look, so the text is the same in each.
 - **Write the text out in the test**, rather than taking it from `messages.ts`, so text changed by mistake fails a test. When you reword something on purpose, change it in the tests too.
 - **Cover both layouts in one test.** Where they differ, find what they share: the Settings test presses the button named Settings, which is a tab on phones and opens a dialog on desktop.
-- **For a second Player, open a second browser** with `browser.newContext()`, which has its own cookies and storage, as `lobby.test.ts` does.
+- **Import `test` from `players.ts`**, not from Playwright. It keeps the sounds off, and gives a test that asks for `joiner` a page for a second Player, in a browser with its own cookies and storage. The steps most tests start with, such as creating a Game and joining it, are there too.
 - **Don't depend on Rolls.** They're random, and there's no way yet to start the server with set ones, so the tests can't play Turns.
