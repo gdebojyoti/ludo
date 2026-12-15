@@ -17,6 +17,7 @@
     "lint": "eslint .",
     "typecheck": "npm run typecheck --workspaces",
     "test": "npm run test --workspaces --if-present",
+    "test:browser": "npm run test:browser -w @ludo/web --",
     "prepare": "husky"
   },
   "devDependencies": {
