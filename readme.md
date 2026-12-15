@@ -21,7 +21,7 @@ npm install
 npm run dev        # web on http://localhost:8083/ludo, server on http://localhost:4003
 ```
 
-Other commands, run from the root: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`.
+Other commands, run from the root: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`, and `npm run test:browser`, which tests the web app in real browsers ([how to run it](docs/browser-tests.md)).
 
 An AI client that can add a remote MCP server by URL, such as Claude, can play too: point it at `http://localhost:4003/mcp` locally, and it can create, join and play Games ([ADR-0008](docs/adr/0008-ai-players-over-mcp.md)).
 

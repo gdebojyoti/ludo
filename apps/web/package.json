@@ -11,7 +11,9 @@
     "pretypecheck": "npm run build -w @ludo/shared",
     "typecheck": "tsc --noEmit",
     "pretest": "npm run build -w @ludo/shared",
-    "test": "vitest run --dir src"
+    "test": "vitest run --dir src",
+    "pretest:browser": "npm run build -w @ludo/shared",
+    "test:browser": "playwright test"
   },
   "dependencies": {
     "@ludo/shared": "*",
@@ -21,6 +23,7 @@
     "socket.io-client": "^4.8.4"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/postcss": "^4.3.3",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
